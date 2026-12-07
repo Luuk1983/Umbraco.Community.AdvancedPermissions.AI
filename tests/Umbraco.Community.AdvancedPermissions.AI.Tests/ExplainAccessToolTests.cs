@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NSubstitute;
+using Umbraco.Cms.Core.Cache;
 using Umbraco.AI.Core.Tools;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.Entities;
@@ -64,7 +65,7 @@ public sealed class ExplainAccessToolTests
     }
 
     /// <summary>The presenter under test, wired over the mocked services.</summary>
-    private IPermissionPresenter Presenter => new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+    private IPermissionPresenter Presenter => new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
     /// <summary>
     /// The REAL remediation service over the mocked repository and the real pure resolver. The tool wraps

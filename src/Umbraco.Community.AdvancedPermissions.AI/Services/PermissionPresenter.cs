@@ -1,3 +1,4 @@
+using Umbraco.Cms.Core.Cache;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Models;
@@ -9,16 +10,23 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// <summary>
 /// Default <see cref="IPermissionPresenter"/>. Resolves role aliases to user group names via
 /// <see cref="IUserGroupService"/> and node keys to content names via <see cref="IEntityService"/>,
-/// mirroring the lookup the management API meta controller uses. Role lookups are cached for the
-/// lifetime of the call chain so a single tool invocation never pages the user group service twice.
+/// mirroring the lookup the management API meta controller uses. User group names are read once per
+/// request, so a copilot answer never pages the user group service twice, yet a group renamed or added
+/// since an earlier answer shows its current name in the next one.
 /// </summary>
 /// <param name="userGroupService">The Umbraco user group service used to resolve role display names.</param>
 /// <param name="entityService">The Umbraco entity service used to resolve node names.</param>
 /// <param name="contentTypeService">The Umbraco content-type service used to resolve document type display names.</param>
+/// <param name="appCaches">
+/// Umbraco's caches. Only the request cache is used, to hold the user group names for one request. This
+/// presenter is a singleton (as are the tools that use it), so anything kept on the instance would outlive
+/// every rename until the site restarted.
+/// </param>
 public sealed class PermissionPresenter(
     IUserGroupService userGroupService,
     IEntityService entityService,
-    IContentTypeService contentTypeService)
+    IContentTypeService contentTypeService,
+    AppCaches appCaches)
     : IPermissionPresenter
 {
     /// <summary>The page size used when enumerating user groups, mirroring the roles metadata endpoint.</summary>
@@ -57,11 +65,8 @@ public sealed class PermissionPresenter(
         "when the restriction is no longer wanted, and use an override only when the Deny must stay in " +
         "place for everyone else.";
 
-    /// <summary>
-    /// Lazily-built map of user group alias to display name, cached for the lifetime of this
-    /// presenter instance so repeated role lookups within a single tool call do not re-page.
-    /// </summary>
-    private IReadOnlyDictionary<string, string>? _roleNameCache;
+    /// <summary>The request-cache key for the map of user group alias to display name.</summary>
+    private const string RoleNameMapCacheKey = "Umbraco.Community.AdvancedPermissions.AI.UserGroupNames";
 
     /// <inheritdoc />
     public async Task<string> GetRoleDisplayNameAsync(string roleAlias, CancellationToken cancellationToken = default)
@@ -456,15 +461,16 @@ public sealed class PermissionPresenter(
     };
 
     /// <summary>
-    /// Builds (once) and returns the map of user group alias to display name, paging the user group
-    /// service exactly as the roles metadata endpoint does.
+    /// Returns the map of user group alias to display name, paging the user group service exactly as the
+    /// roles metadata endpoint does. The map is kept in the request cache, so it is built once per request
+    /// and never outlives it; outside a request (a background run) it is built on every call.
     /// </summary>
     /// <returns>The alias-to-name map.</returns>
     private async Task<IReadOnlyDictionary<string, string>> GetRoleNameMapAsync()
     {
-        if (_roleNameCache is not null)
+        if (appCaches.RequestCache.Get(RoleNameMapCacheKey) is IReadOnlyDictionary<string, string> cached)
         {
-            return _roleNameCache;
+            return cached;
         }
 
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -484,7 +490,7 @@ public sealed class PermissionPresenter(
             }
         }
 
-        _roleNameCache = map;
+        appCaches.RequestCache.Set(RoleNameMapCacheKey, map);
         return map;
     }
 }

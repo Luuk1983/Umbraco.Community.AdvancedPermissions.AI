@@ -1,4 +1,5 @@
 using NSubstitute;
+using Umbraco.Cms.Core.Cache;
 using Umbraco.AI.Core.Tools;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.Entities;
@@ -107,7 +108,7 @@ public sealed class ExplainAccessStartNodeTests
         new(
             _permissions,
             _pathResolver,
-            new PermissionPresenter(_userGroupService, _entityService, _contentTypeService),
+            new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache),
             _userGroupService,
             _securityAccessor,
             Substitute.For<IDocTypePermissionService>(),
