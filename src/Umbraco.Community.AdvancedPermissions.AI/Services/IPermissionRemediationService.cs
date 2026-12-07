@@ -1,5 +1,5 @@
 using Umbraco.Community.AdvancedPermissions.AI.Models;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 
@@ -19,8 +19,8 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// <para>
 /// It is strictly read-and-simulate: it reads the current entries once via the repository, applies
 /// candidate mutations to an in-memory copy, and re-resolves via
-/// <see cref="Core.Interfaces.IPermissionResolver"/> (never the cached
-/// <see cref="Core.Interfaces.IAdvancedPermissionService"/>, whose L2 cache would ignore the mutations).
+/// <see cref="Abstractions.Interfaces.IPermissionResolver"/> (never the cached
+/// <see cref="Abstractions.Interfaces.IAdvancedPermissionService"/>, whose L2 cache would ignore the mutations).
 /// It never writes, deletes, or persists anything.
 /// </para>
 /// </remarks>

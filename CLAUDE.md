@@ -6,21 +6,28 @@ Optional **AI companion** for `Umbraco.Community.AdvancedPermissions`. Ships nat
 copilot tools (`[AITool]`s via `Umbraco.AI`) that explain effective permissions, find which user
 groups can access a node, and audit permission configuration — read-only, grounded in the base
 package's permission-resolution engine — plus an Umbraco AI **knowledge set** carrying the reference
-text (how the permission rules work, and which of the eight screens to use). **Umbraco v18-first** (targets `net10.0`). The v17 line is
-maintained on the `v17/main` branch; `main` is v18.
+text (how the permission rules work, and which of the eight screens to use). **Umbraco v19-first** (targets `net11.0`):
+`main` is the Umbraco 19 line. The v18 line is maintained on `v18/main` and the v17 line on `v17/main`.
+
+**Release-line policy (decided 2026-12-07).** v17 is still the most important line: a change lands on
+`v17/main` first and is forward-ported to `main` (v19). `v18/main` is frozen: security fixes only, or by
+an explicit decision. So a fix found here is usually ported *from* v17, not the other way round.
 
 ## Guiding principle — where "how" comes from
 
-The **v18 `Umbraco.Community.AdvancedPermissions` repo** (`C:\GitHub\UmbracoAdvancedSecurity`,
-branch **`v18/main`** — the base repo's `main` is now the Umbraco 19 line, so never read it for this package) is the canonical reference for *how* to do things — csproj/MSBuild structure, workflows,
+The **v19 `Umbraco.Community.AdvancedPermissions` repo** (`C:\GitHub\UmbracoAdvancedSecurity`,
+branch **`main`** — the base repo's `main` is the Umbraco 19 line, like this branch; its `v18/main` and
+`v17/main` belong to this repo's branches of the same name) is the canonical reference for *how* to do things — csproj/MSBuild structure, workflows,
 `Directory.Build.props`, `.editorconfig`, packaging conventions — **and** for what the
 product actually does, since every string this package shows an editor is sourced from it.
 
-**Read it via git, never the working tree.** `git -C C:/GitHub/UmbracoAdvancedSecurity show origin/v18/main:<path>`
-(or a tag such as `v18.3.0`). That clone's working tree has been observed holding a stale `manifests.ts`
+**Read it via git, never the working tree.** `git -C C:/GitHub/UmbracoAdvancedSecurity show origin/main:<path>`
+(or a tag such as `v19.0.0-rc.2`). Never switch that checkout's branch. That clone's working tree has been observed holding a stale `manifests.ts`
 that disagreed with `HEAD` — it showed 4 menu items where the released package has 8 — exactly the kind
 of thing that gets hard-coded into a grounding string and shipped wrong. Note also that the Bash tool's
-cwd resets between calls, so a relative-path grep can silently read the wrong repo.
+cwd resets between calls, so a relative-path grep can silently read the wrong repo. And from Git Bash,
+prefix `MSYS_NO_PATHCONV=1` when the path starts with a dot (`origin/main:.github/workflows/ci.yml`), or
+MSYS rewrites the argument into a Windows path and git reports an unknown revision.
 
 ## Solution structure
 
@@ -28,7 +35,7 @@ cwd resets between calls, so a relative-path grep can silently read the wrong re
       Umbraco.Community.AdvancedPermissions.AI/          # The package (Razor SDK): Tools, Knowledge, Services, Models, Scopes, wwwroot/App_Plugins
     tests/
       Umbraco.Community.AdvancedPermissions.AI.Tests/    # xUnit + NSubstitute unit tests
-      Umbraco.Community.AdvancedPermissions.AI.TestSite/ # Minimal bootable Umbraco 18 site + AI copilot for manual verification
+      Umbraco.Community.AdvancedPermissions.AI.TestSite/ # Minimal bootable Umbraco 19 site + AI copilot for manual verification
     Memory/Plans/                                        # Design + implementation plans
 
 No Core/Data/Client projects: the package has no persistence and no Vite/Lit frontend — its
@@ -36,37 +43,52 @@ No Core/Data/Client projects: the package has no persistence and no Vite/Lit fro
 
 ## Dependencies
 
-- **`Umbraco.Community.AdvancedPermissions`** (`[18.3.1,19.0.0)`) — the base package. The floor is
-  **18.3.1**: 18.3.0 is the first release that registers `IStartNodeAccessService` (main package,
-  namespace `Umbraco.Community.AdvancedPermissions.Services.StartNodes`, not Abstractions), which the
-  tools use to account for start nodes, and 18.3.1 is the security fix for permissions at the root and
-  in the recycle bins, so an install never resolves a base without it. The Library APIs (`IElementNodePermissionService`,
-  `ElementVerbs`, `VerbElementCreateOfType`) date from 18.1.0. A real
-  runtime dependency: the tools resolve its services from DI. It flows `Abstractions` transitively,
-  so the package compiles against the contract without a separate reference. **No direct
-  `Umbraco.Cms.*` references** — they arrive transitively (the CMS floor is implicit; see below).
-  Upper bounds are **plain stable versions** — nuget.org rejects a `-0` bound at push time (see RELEASE.md).
-- **`Umbraco.AI.Startup`** (`[18.2.0,19.0.0)`) — the Umbraco AI runtime (its composer registers the
+- **`Umbraco.Community.AdvancedPermissions`** (`[19.0.0-rc.2,20.0.0)`) — the base package. The floor is
+  **19.0.0-rc.2**, the first base release built against Umbraco 19 rc3 and the one whose `concepts.md`
+  documents the root and recycle-bin rules (19.0.0-rc.1 targets rc2). Raise it to 19.0.0 once the base
+  ships it. It registers `IStartNodeAccessService` (main package, namespace
+  `Umbraco.Community.AdvancedPermissions.Services.StartNodes`, not Abstractions), which the tools use to
+  account for start nodes. A real runtime dependency: the tools resolve its services from DI. It flows
+  `Abstractions` transitively, so the package compiles against the contract without a separate
+  reference. **On v19 the contract namespaces are `Umbraco.Community.AdvancedPermissions.Abstractions.*`**
+  (`.Constants`, `.Interfaces`, `.Models`); on v17 and v18 they were `...Core.*`. Only the contract
+  moved: `Umbraco.Community.AdvancedPermissions.Core.Services` (the concrete `PermissionResolver` the
+  tests use) kept its name. A port between lines therefore changes those `using`s, the two
+  `cref="Abstractions.Interfaces..."` in `IPermissionRemediationService.cs`, and inline names in tests.
+  **No direct `Umbraco.Cms.*` references** — they arrive transitively (the CMS floor is implicit; see below).
+- **Bounds: the upper bound is a plain stable version; the floor may be a prerelease.** nuget.org rejects
+  a `-0` *upper* bound at push time (see RELEASE.md), but accepts a prerelease *floor*, and a release
+  candidate needs one, because no stable Umbraco 19 exists. The build action's dependency check therefore
+  rejects a prerelease marker in the upper bound only. The other direction is guarded by NuGet itself:
+  packing a **stable** version with a prerelease floor fails with NU5104 (warnings are errors here), so
+  19.0.0 cannot ship until the floors are stable. A side effect worth knowing: an uncommitted tree on a
+  stable tag (for example a fresh branch off the `v18.1.0` commit) packs as that stable version and hits
+  NU5104; check such a tree with `dotnet pack ... -p:MinVerVersionOverride=19.0.0-rc.1`.
+- **`Umbraco.AI.Startup`** (`[19.0.0-rc.1,20.0.0)`) — the Umbraco AI runtime (its composer registers the
   services). It flows `Umbraco.AI.Core`, the `[AITool]` and `[AIKnowledgeSet]` authoring contract the
-  code compiles against. The floor is **18.2.0** because that is the first release with knowledge sets
-  (18.0.0 and 18.1.x lack `Umbraco.AI.Core.Contexts.KnowledgeSets`; on v17 they arrived in 17.2.0).
+  code compiles against. The floor is **19.0.0-rc.1**, the first Umbraco AI release for Umbraco 19 (cut
+  from 18.7.0, so knowledge sets are in; on v18 they arrived in 18.2.0, on v17 in 17.2.0).
   **Never go back to `Umbraco.AI.Core` alone**: Core ships `AIContextPickerPropertyValueConverter`,
   which Umbraco type-scans and registers, and it needs `IAIContextService` — registered only by Startup.
   A site with this package but no runtime then fails to boot in Development ("Unable to resolve service
   for type 'Umbraco.AI.Core.Contexts.IAIContextService'"); Production boots only because nothing resolves
   the converter. `Umbraco.AI.Agent` depends on Startup the same way. **Not the `Umbraco.AI` meta package
-  either**: it also pins `Umbraco.AI.Web.StaticAssets`, and with lowest-applicable resolution our 18.2.0
+  either**: it also pins `Umbraco.AI.Web.StaticAssets`, and with lowest-applicable resolution our
   floor would hold the backoffice UI there while another package lifts the runtime. The UI stays a host
-  concern (the TestSite runs `Umbraco.AI` 18.3.1). The build action's dependency check names
+  concern (the TestSite runs `Umbraco.AI` 19.0.0-rc.1). The build action's dependency check names
   `Umbraco.AI.Startup`, so a regression fails the PR. Umbraco.AI majors track the CMS major.
-- **The effective Umbraco CMS floor is `18.0.0`**, and it is *computed*, never declared here. Read it off
-  the dependencies' own nuspecs at the version our floor resolves to: `Umbraco.AI.Startup` 18.2.0 requires
-  `Umbraco.Cms.* [18.0.0, 18.999.999)` and the base package requires `[18.0.0, 19.0.0)`, so they agree at
-  18.0.0. Do not restate this number
+- **The effective Umbraco CMS floor is `19.0.0-rc3`**, and it is *computed*, never declared here. Read it off
+  the dependencies' own nuspecs at the version our floor resolves to: `Umbraco.AI.Startup` 19.0.0-rc.1
+  requires `Umbraco.Cms.* [19.0.0-rc1, 19.999.999)` and the base package 19.0.0-rc.2 requires
+  `[19.0.0-rc3, 20.0.0)`, so the base's 19.0.0-rc3 wins. Do not restate this number
   from memory (on the v17 line it was documented as 17.4.2 for a while and that was wrong) — re-derive it
-  from the nuspecs whenever a dependency version moves, and update the README's Requirements section to
-  match. Note Umbraco AI's `18.999.999` ceiling: the package physically cannot install on
-  Umbraco 19, whatever the base-package bound says.
+  from the nuspecs whenever a dependency version moves (certainly at Umbraco 19 GA), and update the
+  README's Requirements section to match. Note Umbraco AI's `19.999.999` ceiling: the package physically
+  cannot install on Umbraco 20, whatever the base-package bound says.
+- **.NET 11.** `global.json` pins SDK `11.0.100` (`rollForward: latestFeature`, as the base repo), and CI
+  installs it with `setup-dotnet`'s `global-json-file`. The TestSite sets
+  `<CompressionEnabled>false</CompressionEnabled>`, as Umbraco's own template does: on .NET 11 the SDK's
+  compression step fails on Umbraco's backoffice assets ("Endpoints not found for related asset").
 
 ## Version sync (backoffice == NuGet)
 
@@ -203,7 +225,7 @@ the same MinVer value, so the two never drift. The committed source keeps a `0.0
   name the row (`Node`, `SetOn`) keep "Default permissions" / "Default permissions (Library)"; the
   presenter's sentences use `GetNodeNameInSentence` ("the Default permissions row", "the Library's Default
   permissions row"), decided on the key so a real node with that name keeps its own name.
-- **Platform limit found in the live check (Umbraco.AI 18.3.1): no copilot in the Library section.** So the
+- **Platform limit found in the live check (Umbraco.AI 18.3.1, still so in 19.0.0-rc.1): no copilot in the Library section.** So the
   Library half of the grounding never fires in practice, Library questions arrive from other sections, and
   the model never has a Library node's key. It used to ask the editor for one (editors don't know keys);
   `uap_explain_library_access` now takes `nodeName`, resolved by `LibraryItemNameResolver`.
@@ -225,14 +247,16 @@ the same MinVer value, so the two never drift. The committed source keeps a `0.0
   `Umbraco.Community.AdvancedPermissions.AI`, so the compiler sees `Umbraco` as a parent namespace.
   Keep all `Umbraco.Cms.*` access in `using` directives (or use `global::Umbraco.Cms...`), never
   inline fully-qualified inside a class declared in this namespace.
-- **Versioning**: MinVer, `v`-prefixed tags (`v18.x.x` on `main`, `v17.x.x` on `v17/main`). Cutting a release = pushing a tag;
+- **Versioning**: MinVer, `v`-prefixed tags (`v19.x.x` on `main`, `v18.x.x` on `v18/main`, `v17.x.x` on
+  `v17/main`); `MinVerMinimumMajorMinor` is 19.0 here. Cutting a release = pushing a tag;
   `publish.yml` does the rest. Ask before tagging/pushing (maintainer preference; no auto-commit).
-- **Reference source**: the Umbraco backoffice clone is on the **D:** drive, not C: —
+- **Reference source**: the Umbraco 19 source is `C:\GitHub\UmbracoVersions\v19\src` (tag
+  `release-19.0.0-rc3`; read it, never switch it). The older v17 backoffice clone is on the **D:** drive —
   `D:\github\UmbracoVersions\v17\Umbraco-CMS\src\Umbraco.Web.UI.Client` (a v13 tree sits alongside it).
   An earlier version of this file claimed no clone existed, because only `C:\GitHub` had been checked.
   For backoffice *contracts* rather than UI source, the `Umbraco.Cms.Core` XML docs in the NuGet cache
   are quicker and are versioned to what actually restores
-  (`~/.nuget/packages/umbraco.cms.core/<ver>/lib/net10.0/Umbraco.Core.xml`) — that is how the
+  (`~/.nuget/packages/umbraco.cms.core/<ver>/lib/net11.0/Umbraco.Core.xml`) — that is how the
   `IEntityService` overloads used by `ElementTreeResolver` were confirmed. Never read `node_modules`.
 - **Definitions live in the knowledge set; only style lives in the prompt.** The rule for where
   something goes: **if the answer depends on live data it is a tool; if it does not, it is knowledge.**

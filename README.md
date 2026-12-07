@@ -92,19 +92,21 @@ not decide anything. It picks the right question to ask, then puts the result in
 
 ## Requirements
 
-- Umbraco CMS 18.0.0 or newer, on .NET 10. Note that Umbraco AI currently caps its Umbraco dependency
-  below 19, so this package cannot be installed on Umbraco 19 until that cap moves.
-- [Umbraco AI](https://github.com/umbraco/Umbraco.AI) 18.2.0 or newer on the 18 line (the first release
-  with knowledge sets), installed and configured, with a working copilot chat. This package brings the Umbraco AI runtime with it, but not its backoffice
+- Umbraco CMS 19, on .NET 11. This line is a release candidate today and needs Umbraco 19.0.0-rc3 or
+  newer. Umbraco AI caps its Umbraco dependency below 20, so it cannot be installed on Umbraco 20 until
+  that cap moves.
+- [Umbraco AI](https://github.com/umbraco/Umbraco.AI) 19.0.0-rc.1 or newer on the 19 line, installed and
+  configured, with a working copilot chat. This package brings the Umbraco AI runtime with it, but not its backoffice
   screens: install the `Umbraco.AI` package for the AI section, and `Umbraco.AI.Agent.Copilot` for the
   chat itself.
-- Advanced Permissions for Umbraco 18.3.1 or newer, which arrives automatically as a dependency. 18.3.0
-  brings the start-node service this package uses, so its answers account for start nodes the same way
-  the Access Viewers do, and 18.3.1 adds a security fix for permissions at the content and Library root
-  and in the recycle bins.
+- Advanced Permissions for Umbraco 19.0.0-rc.2 or newer, which arrives automatically as a dependency.
 
-Using Umbraco 17? Install the 17.x line of this package instead — it is maintained on the `v17/main`
-branch and covers the content tree only, since the Library did not exist yet.
+While the 19 line is a release candidate, add `--prerelease` to the install command below, or NuGet
+picks the latest stable version, which is the 18 line.
+
+Using Umbraco 18? Install the 18.x line of this package instead — it is maintained on the `v18/main`
+branch. Using Umbraco 17? Install the 17.x line — it is maintained on the `v17/main` branch and covers
+the content tree only, since the Library did not exist yet.
 
 
 ## Installation

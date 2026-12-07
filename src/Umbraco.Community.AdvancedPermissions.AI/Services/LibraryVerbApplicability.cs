@@ -1,5 +1,5 @@
 using Umbraco.Community.AdvancedPermissions.AI.Models;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 

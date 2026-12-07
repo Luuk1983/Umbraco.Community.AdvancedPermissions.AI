@@ -8,7 +8,7 @@ using Umbraco.Community.AdvancedPermissions.AI.Context;
 using Umbraco.Community.AdvancedPermissions.AI.Knowledge;
 using Umbraco.Community.AdvancedPermissions.AI.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Tools;
-using Umbraco.Community.AdvancedPermissions.Core.Interfaces;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Interfaces;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 

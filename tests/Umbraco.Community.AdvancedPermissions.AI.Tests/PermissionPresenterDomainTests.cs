@@ -4,7 +4,7 @@ using Umbraco.Cms.Core.Models.Entities;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Models;
 using Umbraco.Community.AdvancedPermissions.AI.Services;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 
@@ -142,8 +142,8 @@ public sealed class PermissionPresenterDomainTests
         Assert.Equal(
             AdvancedPermissionsConstants.EveryoneRoleDisplayName,
             await bound.GetRoleDisplayNameAsync(AdvancedPermissionsConstants.EveryoneRoleAlias));
-        Assert.Equal("Allowed", bound.GetStateText(Core.Models.PermissionState.Allow));
-        Assert.Equal(Sut.GetScopeText(Core.Models.PermissionScope.ThisNodeOnly), bound.GetScopeText(Core.Models.PermissionScope.ThisNodeOnly));
+        Assert.Equal("Allowed", bound.GetStateText(Abstractions.Models.PermissionState.Allow));
+        Assert.Equal(Sut.GetScopeText(Abstractions.Models.PermissionScope.ThisNodeOnly), bound.GetScopeText(Abstractions.Models.PermissionScope.ThisNodeOnly));
     }
 
     /// <summary>
