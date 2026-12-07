@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NSubstitute;
+using Umbraco.Cms.Core.Cache;
 using Umbraco.AI.Core.Tools;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.Entities;
@@ -72,7 +73,7 @@ public sealed class ExplainAccessTypeCreateTests
     }
 
     /// <summary>The presenter under test, wired over the mocked services.</summary>
-    private IPermissionPresenter Presenter => new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+    private IPermissionPresenter Presenter => new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
     /// <summary>Builds the tool under test over the current mocks.</summary>
     /// <returns>A fresh tool instance.</returns>

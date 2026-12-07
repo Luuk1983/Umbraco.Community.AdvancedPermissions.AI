@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NSubstitute;
+using Umbraco.Cms.Core.Cache;
 using Umbraco.AI.Core.Tools;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models;
@@ -108,7 +109,7 @@ public sealed class AuditPermissionsToolTests
         _repository.GetByRoleAsync(roleAlias, Arg.Any<CancellationToken>()).Returns(entries);
         _analyzer.Analyze(entries).Returns(rawReport);
 
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var tool = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository);
         var result = await ((IAITool)tool).ExecuteAsync(
             new AuditPermissionsArgs(AuditScope.UserGroup, roleAlias), CancellationToken.None);
@@ -192,7 +193,7 @@ public sealed class AuditPermissionsToolTests
             EntriesAnalyzed: 1);
         _analyzer.Analyze(entries).Returns(rawReport);
 
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var tool = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository);
 
         var result = await ((IAITool)tool).ExecuteAsync(
@@ -254,7 +255,7 @@ public sealed class AuditPermissionsToolTests
             EntriesAnalyzed: 1);
         _analyzer.Analyze(entries).Returns(rawReport);
 
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var tool = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository);
 
         var result = await ((IAITool)tool).ExecuteAsync(
@@ -298,7 +299,7 @@ public sealed class AuditPermissionsToolTests
             EntriesAnalyzed: 1);
         _analyzer.Analyze(entries).Returns(rawReport);
 
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var tool = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository);
 
         var result = await ((IAITool)tool).ExecuteAsync(
@@ -315,7 +316,7 @@ public sealed class AuditPermissionsToolTests
     [Fact]
     public async Task Audit_Role_MissingRoleAlias_ReturnsError()
     {
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var tool = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository);
 
         var result = await ((IAITool)tool).ExecuteAsync(
@@ -329,7 +330,7 @@ public sealed class AuditPermissionsToolTests
     [Fact]
     public async Task Audit_Subtree_MissingNodeKey_ReturnsError()
     {
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var tool = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository);
 
         var result = await ((IAITool)tool).ExecuteAsync(
@@ -358,7 +359,7 @@ public sealed class AuditPermissionsToolTests
     [InlineData("Priority Override")]  // priority-override
     public void Description_NamesOnlyTheChecksTheAnalyzerRuns(string expectedPhrase)
     {
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var description = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository).Description;
 
         Assert.Contains(expectedPhrase, description, StringComparison.OrdinalIgnoreCase);
@@ -371,7 +372,7 @@ public sealed class AuditPermissionsToolTests
     [Fact]
     public void Description_DoesNotClaimAGeneralDescendantsScopeCheck()
     {
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var description = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository).Description;
 
         Assert.DoesNotContain("risky 'this node and descendants'", description, StringComparison.OrdinalIgnoreCase);
@@ -385,7 +386,7 @@ public sealed class AuditPermissionsToolTests
     [Fact]
     public void Description_TiesTheManagePermissionsCheckToContent()
     {
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var description = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository).Description;
 
         Assert.DoesNotContain("Three checks run in every domain", description, StringComparison.Ordinal);
@@ -397,7 +398,7 @@ public sealed class AuditPermissionsToolTests
     [Fact]
     public void Description_AllScopeNoteCoversBothDomains()
     {
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var description = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository).Description;
 
         Assert.Contains("in either domain", description, StringComparison.Ordinal);
@@ -421,7 +422,7 @@ public sealed class AuditPermissionsToolTests
     public async Task WithoutUsersSection_ReturnsError()
     {
         _lookupGuard.CanInspectOthers().Returns(false);
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var result = await ((IAITool)new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository))
             .ExecuteAsync(new AuditPermissionsArgs(AuditScope.All), CancellationToken.None);
@@ -434,7 +435,7 @@ public sealed class AuditPermissionsToolTests
     [Fact]
     public void Description_StatesTheUsersSectionRule()
     {
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var description = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository).Description;
         Assert.Contains("Users section", description, StringComparison.Ordinal);
     }
@@ -455,7 +456,7 @@ public sealed class AuditPermissionsToolTests
         SetupEditorsGroup();
         _repository.GetByRoleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new List<AdvancedPermissionEntry>());
         _analyzer.Analyze(Arg.Any<IReadOnlyList<AdvancedPermissionEntry>>()).Returns(new AuditReport([], 0));
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var tool = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository);
 
         await ((IAITool)tool).ExecuteAsync(new AuditPermissionsArgs(AuditScope.UserGroup, "Editors"), CancellationToken.None);
@@ -468,7 +469,7 @@ public sealed class AuditPermissionsToolTests
     public async Task UserGroupScope_Unknown_ReturnsErrorWithoutLookup()
     {
         SetupEditorsGroup();
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
         var tool = new AuditPermissionsTool(_repository, _analyzer, presenter, _entityService, _lookupGuard, _userGroupService, _docTypeRepository);
 
         var result = await ((IAITool)tool).ExecuteAsync(new AuditPermissionsArgs(AuditScope.UserGroup, "Marketing"), CancellationToken.None);

@@ -1,4 +1,5 @@
 using NSubstitute;
+using Umbraco.Cms.Core.Cache;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.Entities;
 using Umbraco.Cms.Core.Models.Membership;
@@ -64,7 +65,7 @@ public sealed class PermissionPresenterTests
             SetupGroups();
         }
 
-        return new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        return new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
     }
 
     /// <summary>The <c>$everyone</c> alias maps to the "All Users" display name.</summary>
@@ -82,7 +83,7 @@ public sealed class PermissionPresenterTests
     public async Task RoleDisplayName_KnownGroup_MapsToName()
     {
         SetupGroups(Group("editors", "Editors"));
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var name = await sut.GetRoleDisplayNameAsync("editors");
 
@@ -94,11 +95,78 @@ public sealed class PermissionPresenterTests
     public async Task RoleDisplayName_UnknownGroup_FallsBackToAlias()
     {
         SetupGroups(Group("editors", "Editors"));
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var name = await sut.GetRoleDisplayNameAsync("ghosts");
 
         Assert.Equal("ghosts", name);
+    }
+
+    /// <summary>
+    /// A user group renamed after an earlier question shows its new name in the next one. The presenter is
+    /// a singleton, so a map kept for its lifetime showed the old name until the site restarted.
+    /// </summary>
+    [Fact]
+    public async Task RoleDisplayName_RenamedBetweenRequests_ShowsNewName()
+    {
+        var requestCache = new DictionaryAppCache();
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.Create(requestCache));
+
+        SetupGroups(Group("editors", "Editors"));
+        Assert.Equal("Editors", await sut.GetRoleDisplayNameAsync("editors"));
+
+        requestCache.Clear();
+        SetupGroups(Group("editors", "Content Editors"));
+
+        Assert.Equal("Content Editors", await sut.GetRoleDisplayNameAsync("editors"));
+    }
+
+    /// <summary>
+    /// A user group added after an earlier question is named in the next one, not shown by its raw alias.
+    /// </summary>
+    [Fact]
+    public async Task RoleDisplayName_AddedBetweenRequests_ShowsName()
+    {
+        var requestCache = new DictionaryAppCache();
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.Create(requestCache));
+
+        SetupGroups(Group("editors", "Editors"));
+        await sut.GetRoleDisplayNameAsync("editors");
+
+        requestCache.Clear();
+        SetupGroups(Group("editors", "Editors"), Group("reviewers", "Reviewers"));
+
+        Assert.Equal("Reviewers", await sut.GetRoleDisplayNameAsync("reviewers"));
+    }
+
+    /// <summary>Within one request the user groups are read once, however many names are looked up.</summary>
+    [Fact]
+    public async Task RoleDisplayName_SameRequest_ReadsGroupsOnce()
+    {
+        SetupGroups(Group("editors", "Editors"), Group("writers", "Writers"));
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.Create(new DictionaryAppCache()));
+
+        await sut.GetRoleDisplayNameAsync("editors");
+        await sut.GetRoleDisplayNameAsync("writers");
+        await sut.GetRoleDisplayNameAsync("editors");
+
+        await _userGroupService.Received(1).GetAllAsync(Arg.Any<int>(), Arg.Any<int>());
+    }
+
+    /// <summary>
+    /// Without a request to cache in (a background run), every lookup reads the user groups again: slower,
+    /// but never stale.
+    /// </summary>
+    [Fact]
+    public async Task RoleDisplayName_NoRequestCache_IsNeverStale()
+    {
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
+
+        SetupGroups(Group("editors", "Editors"));
+        await sut.GetRoleDisplayNameAsync("editors");
+        SetupGroups(Group("editors", "Content Editors"));
+
+        Assert.Equal("Content Editors", await sut.GetRoleDisplayNameAsync("editors"));
     }
 
     /// <summary>A verb maps to the substring after the last dot.</summary>
@@ -192,7 +260,7 @@ public sealed class PermissionPresenterTests
         SetupGroups(Group("editors", "Editors"));
         var nodeKey = Guid.NewGuid();
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var permission = new EffectivePermission(
             "Umb.Document.Delete",
@@ -249,7 +317,7 @@ public sealed class PermissionPresenterTests
         SetupGroups(Group("editors", "Editors"));
         var nodeKey = Guid.NewGuid();
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var permissions = new Dictionary<string, EffectivePermission>
         {
@@ -278,7 +346,7 @@ public sealed class PermissionPresenterTests
         SetupGroups(Group("editors", "Editors"));
         var nodeKey = Guid.NewGuid();
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var report = new AuditReport(
             new[]
@@ -339,7 +407,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("editors", "Editors"));
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var option = new RemediationOption(
             RemediationActionKind.RemoveDeny,
@@ -386,7 +454,7 @@ public sealed class PermissionPresenterTests
         SetupGroups(Group("admins", "Administrators"));
         SetupNode(nodeKey, "People");
         SetupNode(ancestorKey, "Home");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var option = new RemediationOption(
             RemediationActionKind.RemoveDeny,
@@ -426,7 +494,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("editors", "Editors"));
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var option = new RemediationOption(
             RemediationActionKind.AddAllowOnNode,
@@ -484,7 +552,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("admins", "Administrators"));
         SetupNode(nodeKey, "People");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var option = new RemediationOption(
             RemediationActionKind.RemoveDeny,
@@ -549,7 +617,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("admins", "Administrators"));
         SetupNode(nodeKey, "People");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var option = new RemediationOption(
             RemediationActionKind.RemoveDeny,
@@ -583,7 +651,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("editors", "Editors"));
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var option = new RemediationOption(
             RemediationActionKind.AddPriorityOverrideAllow,
@@ -609,7 +677,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("editors", "Editors"));
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var option = new RemediationOption(
             RemediationActionKind.AddPriorityOverrideAllow,
@@ -706,7 +774,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("editors", "Editors"));
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService, AppCaches.NoCache);
 
         var add = await sut.ToRemediationAsync(new RemediationOption(
             RemediationActionKind.AddAllowOnAncestor,
