@@ -112,6 +112,8 @@ public sealed class ExplainLibraryAccessTool(
         "Umbraco checks Library start nodes before any Library permission, so a `Blocked (start nodes)` result " +
         "(`ifInsideStartNodes` is what the permissions alone would give) is never fixed by a permission entry — " +
         "relay its `startNodes` instead. A permission that is 'Not applicable' stays not applicable even then. " +
+        "Library start nodes are always checked: a result with no `startNodes` means they don't block the subject " +
+        "here, so the result stands as given — never say start nodes were not taken into account. " +
         "Set suggestFix=true (with a single permission, aspect=node, and the `current-user`/`user`/`user-group` " +
         "subject) to also get the concrete, confirmed changes that would grant a denied permission — computed by " +
         "simulating them against the resolver, so do NOT guess fixes yourself (a plain Allow entry cannot beat a " +
