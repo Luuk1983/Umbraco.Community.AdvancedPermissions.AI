@@ -26,15 +26,17 @@ owns the phase-by-phase workflow; this file records what only this package knows
 
 Central versions live in `Directory.Packages.props`:
 
-- `Umbraco.Community.AdvancedPermissions` is pinned `[18.1.0,19.0.0)` — keep the floor at a released
+- `Umbraco.Community.AdvancedPermissions` is pinned `[18.3.1,19.0.0)` — keep the floor at a released
   stable base version and keep the upper bound a **plain stable version, never `18.0.0-0`**: a `-0`
   bound packs fine locally but **nuget.org rejects it at push time**
   (`400 BadRequest: invalid Version: '19.0.0-0'`), which used to fail the release tag rather than any
   test — the composite action's **Verify the package's dependency bounds** step now rejects any
   prerelease marker in a bound on the pull request instead. The
   published base package's own nuspec uses plain `[18.0.0, 19.0.0)` bounds — that form is proven.
-  The **18.1.0** floor is not arbitrary: the Library permission APIs this package reads
-  (`IElementNodePermissionService`, `ElementVerbs`, `VerbElementCreateOfType`) start there.
+  The **18.3.1** floor is not arbitrary: the Library permission APIs this package reads
+  (`IElementNodePermissionService`, `ElementVerbs`, `VerbElementCreateOfType`) start at 18.1.0,
+  `IStartNodeAccessService` at 18.3.0, and 18.3.1 is the security fix for permissions at the root and
+  in the recycle bins, so an install never resolves a base without it.
 - `Umbraco.AI.Startup` (the package's only other dependency) is pinned `[18.2.0,19.0.0)` — same plain
   upper bound; Umbraco.AI majors track the CMS major. The **18.2.0** floor is the first release with
   knowledge sets, which the package's reference text ships as. It must be **Startup, not `Umbraco.AI.Core`**:
