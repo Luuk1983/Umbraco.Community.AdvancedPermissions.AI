@@ -98,9 +98,10 @@ not decide anything. It picks the right question to ask, then puts the result in
   with knowledge sets), installed and configured, with a working copilot chat. This package brings the Umbraco AI runtime with it, but not its backoffice
   screens: install the `Umbraco.AI` package for the AI section, and `Umbraco.AI.Agent.Copilot` for the
   chat itself.
-- Advanced Permissions for Umbraco 18.3.0 or newer, which arrives automatically as a dependency. The
-  18.3.0 floor is what brings the start-node service this package uses, so its answers account for
-  start nodes the same way the Access Viewers do.
+- Advanced Permissions for Umbraco 18.3.1 or newer, which arrives automatically as a dependency. 18.3.0
+  brings the start-node service this package uses, so its answers account for start nodes the same way
+  the Access Viewers do, and 18.3.1 adds a security fix for permissions at the content and Library root
+  and in the recycle bins.
 
 Using Umbraco 17? Install the 17.x line of this package instead — it is maintained on the `v17/main`
 branch and covers the content tree only, since the Library did not exist yet.

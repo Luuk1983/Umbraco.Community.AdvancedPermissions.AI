@@ -36,10 +36,11 @@ No Core/Data/Client projects: the package has no persistence and no Vite/Lit fro
 
 ## Dependencies
 
-- **`Umbraco.Community.AdvancedPermissions`** (`[18.3.0,19.0.0)`) — the base package. The floor is
-  **18.3.0**: it is the first release that registers `IStartNodeAccessService` (main package,
+- **`Umbraco.Community.AdvancedPermissions`** (`[18.3.1,19.0.0)`) — the base package. The floor is
+  **18.3.1**: 18.3.0 is the first release that registers `IStartNodeAccessService` (main package,
   namespace `Umbraco.Community.AdvancedPermissions.Services.StartNodes`, not Abstractions), which the
-  tools use to account for start nodes. The Library APIs (`IElementNodePermissionService`,
+  tools use to account for start nodes, and 18.3.1 is the security fix for permissions at the root and
+  in the recycle bins, so an install never resolves a base without it. The Library APIs (`IElementNodePermissionService`,
   `ElementVerbs`, `VerbElementCreateOfType`) date from 18.1.0. A real
   runtime dependency: the tools resolve its services from DI. It flows `Abstractions` transitively,
   so the package compiles against the contract without a separate reference. **No direct
