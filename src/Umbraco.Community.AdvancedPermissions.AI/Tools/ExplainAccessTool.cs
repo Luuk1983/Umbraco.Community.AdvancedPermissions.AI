@@ -73,6 +73,8 @@ public sealed class ExplainAccessTool(
         "A `Blocked (start nodes)` result means Umbraco blocks the node before any permission is checked " +
         "(`ifInsideStartNodes` is what the permissions alone would give); relay its `startNodes` and never " +
         "suggest a permission entry as the fix. " +
+        "Start nodes are always checked: a result with no `startNodes` means they don't block the subject here, " +
+        "so the result stands as given — never say start nodes were not taken into account. " +
         "Returns each permission's Allowed/Denied result with the reason (which user group and node, and whether the " +
         "entry is set directly on the node or inherited). " +
         "Set suggestFix=true (with a single verb, node aspect, and the `current-user`/`user`/`user-group` subject) to also get " +

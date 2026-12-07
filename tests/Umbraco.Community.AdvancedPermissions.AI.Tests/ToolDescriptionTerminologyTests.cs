@@ -247,6 +247,27 @@ public sealed class ToolDescriptionTerminologyTests
     }
 
     /// <summary>
+    /// The explain tools attach <c>startNodes</c> only when start nodes block the subject, so a result
+    /// without it is silent about them. In the 18.1.0-rc.1 live test the model read that silence as "the
+    /// result doesn't take Library start nodes into account" — a false claim to an editor. The description
+    /// must say start nodes are always checked and what their absence from a result means.
+    /// </summary>
+    /// <param name="toolName">The tool whose description is checked.</param>
+    [Theory]
+    [InlineData("uap_explain_access")]
+    [InlineData("uap_explain_library_access")]
+    public void ExplainDescription_SaysAResultWithoutStartNodesMeansTheyDoNotBlock(string toolName)
+    {
+        var description = toolName == "uap_explain_access"
+            ? NewExplainAccess().Description
+            : NewExplainLibraryAccess().Description;
+
+        Assert.Contains("start nodes are always checked", description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("no `startNodes` means", description, StringComparison.Ordinal);
+        Assert.Contains("never say start nodes were not taken into account", description, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The audit tool's description invites "is anything misconfigured?", but its <c>scope</c> defaults to
     /// a single user group and errors without one. The description must therefore say which scope answers
     /// a site-wide question, or that invitation is a trap.
