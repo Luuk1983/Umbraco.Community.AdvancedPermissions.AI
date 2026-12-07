@@ -31,10 +31,11 @@ No Core/Data/Client projects: the package has no persistence and no Vite/Lit fro
 
 ## Dependencies
 
-- **`Umbraco.Community.AdvancedPermissions`** (`[17.5.0,18.0.0)`) — the base package. A real
-  runtime dependency: the tools resolve its services from DI. **17.5.0 is the floor** because it is the
+- **`Umbraco.Community.AdvancedPermissions`** (`[17.5.1,18.0.0)`) — the base package. A real
+  runtime dependency: the tools resolve its services from DI. **17.5.1 is the floor**: 17.5.0 is the
   first release with the public `IStartNodeAccessService`, which the tools use to account for start
-  nodes; it also keeps out the base versions with the #41/#58/#61/#64 bugs, whose symptoms the copilot
+  nodes, and 17.5.1 is the security fix for permissions at the content root and recycle bin, so an
+  install never resolves a base without it; the floor also keeps out the base versions with the #41/#58/#61/#64 bugs, whose symptoms the copilot
   would otherwise contradict (NuGet installs the lowest matching version). It flows `Abstractions` transitively,
   so the package compiles against the contract without a separate reference. **No direct
   `Umbraco.Cms.*` references** — they arrive transitively (the CMS floor is implicit; see below).
@@ -55,7 +56,7 @@ No Core/Data/Client projects: the package has no persistence and no Vite/Lit fro
 - **The effective Umbraco CMS floor is `17.4.0`**, and it is *computed*, never declared here. Read it off
   the dependencies' own nuspecs at the version our floor resolves to: `Umbraco.AI.Startup` 17.2.0 (and
   the `Umbraco.AI.Core`/`Persistence`/`Web` 17.2.0 it pins) requires `Umbraco.Cms.* [17.4.0, 17.999.999)`
-  and the base package 17.5.0 requires `[17.4.0, 18.0.0)`, so the floor is 17.4.0. Do not restate this number
+  and the base package 17.5.1 requires `[17.4.0, 18.0.0)`, so the floor is 17.4.0. Do not restate this number
   from memory (it was documented as 17.4.2 for a while and that was wrong) — re-derive it from the
   nuspecs whenever a dependency version moves, and update the README's Requirements section to match.
   Note Umbraco AI's `17.999.999` ceiling: the package physically cannot install on Umbraco 18.
