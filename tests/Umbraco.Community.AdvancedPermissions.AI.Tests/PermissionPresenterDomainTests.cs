@@ -4,7 +4,7 @@ using Umbraco.Cms.Core.Models.Entities;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Models;
 using Umbraco.Community.AdvancedPermissions.AI.Services;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 
@@ -18,9 +18,8 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 /// <see cref="UmbracoObjectTypes.Document"/>, a Library key against
 /// <see cref="UmbracoObjectTypes.Element"/> / <see cref="UmbracoObjectTypes.ElementContainer"/>, and the
 /// virtual-root sentinel needs a different label in each tree. Rather than thread a domain argument
-/// through all nine presenter methods, the domain is bound once via
-/// <see cref="IPermissionPresenter.For(PermissionDomain)"/>; the default instance stays Content, so the
-/// content tool needs no changes at all.
+/// through all nine presenter methods, the domain is bound once, when
+/// <see cref="IPermissionPresenterFactory.Create"/> builds the presenter for a tool call.
 /// </para>
 /// <para>
 /// Verb display names deliberately do <b>not</b> take a domain: the verb string itself already says which
@@ -30,17 +29,20 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 /// </remarks>
 public sealed class PermissionPresenterDomainTests
 {
-    /// <summary>The mocked user group service backing role display names.</summary>
-    private readonly IUserGroupService _userGroupService = Substitute.For<IUserGroupService>();
-
     /// <summary>The mocked entity service backing node-name resolution.</summary>
     private readonly IEntityService _entityService = Substitute.For<IEntityService>();
 
     /// <summary>The mocked content-type service backing document/element type names.</summary>
     private readonly IContentTypeService _contentTypeService = Substitute.For<IContentTypeService>();
 
-    /// <summary>The presenter under test, in its default (content) domain.</summary>
-    private IPermissionPresenter Sut => new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+    /// <summary>The presenter under test, in the content domain the content tools use.</summary>
+    private IPermissionPresenter Sut => Presenter(PermissionDomain.Content);
+
+    /// <summary>Builds a presenter bound to the given domain, over no user groups.</summary>
+    /// <param name="domain">The permission tree node keys are resolved against.</param>
+    /// <returns>The presenter.</returns>
+    private IPermissionPresenter Presenter(PermissionDomain domain) =>
+        new PermissionPresenter(new UserGroupDirectory([]), _entityService, _contentTypeService, domain);
 
     /// <summary>Creates a stubbed entity exposing the given name.</summary>
     /// <param name="name">The name the entity should report.</param>
@@ -52,7 +54,7 @@ public sealed class PermissionPresenterDomainTests
         return e;
     }
 
-    /// <summary>A presenter with no domain bound resolves node names as content — the v17 behaviour.</summary>
+    /// <summary>The content tools' presenter resolves node names as content — the v17 behaviour.</summary>
     [Fact]
     public void GetNodeName_DefaultDomain_ResolvesAsContent()
     {
@@ -71,7 +73,7 @@ public sealed class PermissionPresenterDomainTests
         var entity = StubNamed("Press Releases");
         _entityService.Get(key, UmbracoObjectTypes.Document).Returns(entity);
 
-        Assert.Equal("Press Releases", Sut.For(PermissionDomain.Content).GetNodeName(key));
+        Assert.Equal("Press Releases", Presenter(PermissionDomain.Content).GetNodeName(key));
     }
 
     /// <summary>A Library binding resolves an item against the element object type, not the document one.</summary>
@@ -82,7 +84,7 @@ public sealed class PermissionPresenterDomainTests
         var entity = StubNamed("Promo Banner");
         _entityService.Get(key, UmbracoObjectTypes.Element).Returns(entity);
 
-        Assert.Equal("Promo Banner", Sut.For(PermissionDomain.Library).GetNodeName(key));
+        Assert.Equal("Promo Banner", Presenter(PermissionDomain.Library).GetNodeName(key));
         _entityService.DidNotReceive().Get(key, UmbracoObjectTypes.Document);
     }
 
@@ -98,7 +100,7 @@ public sealed class PermissionPresenterDomainTests
         _entityService.Get(key, UmbracoObjectTypes.Element).Returns((IEntitySlim?)null);
         _entityService.Get(key, UmbracoObjectTypes.ElementContainer).Returns(folder);
 
-        Assert.Equal("Campaign Assets", Sut.For(PermissionDomain.Library).GetNodeName(key));
+        Assert.Equal("Campaign Assets", Presenter(PermissionDomain.Library).GetNodeName(key));
     }
 
     /// <summary>
@@ -112,8 +114,8 @@ public sealed class PermissionPresenterDomainTests
     {
         var root = AdvancedPermissionsConstants.VirtualRootNodeKey;
 
-        var content = Sut.For(PermissionDomain.Content).GetNodeName(root);
-        var library = Sut.For(PermissionDomain.Library).GetNodeName(root);
+        var content = Presenter(PermissionDomain.Content).GetNodeName(root);
+        var library = Presenter(PermissionDomain.Library).GetNodeName(root);
 
         Assert.Equal("Default permissions", content);
         Assert.Equal("Default permissions (Library)", library);
@@ -127,7 +129,7 @@ public sealed class PermissionPresenterDomainTests
         _entityService.Get(key, UmbracoObjectTypes.Element).Returns((IEntitySlim?)null);
         _entityService.Get(key, UmbracoObjectTypes.ElementContainer).Returns((IEntitySlim?)null);
 
-        var name = Sut.For(PermissionDomain.Library).GetNodeName(key);
+        var name = Presenter(PermissionDomain.Library).GetNodeName(key);
 
         Assert.False(string.IsNullOrWhiteSpace(name));
         Assert.DoesNotContain(key.ToString(), name, StringComparison.OrdinalIgnoreCase);
@@ -135,15 +137,15 @@ public sealed class PermissionPresenterDomainTests
 
     /// <summary>Binding a domain must not disturb any of the presenter's domain-independent behaviour.</summary>
     [Fact]
-    public async Task For_PreservesDomainIndependentBehaviour()
+    public async Task LibraryDomain_PreservesDomainIndependentBehaviour()
     {
-        var bound = Sut.For(PermissionDomain.Library);
+        var bound = Presenter(PermissionDomain.Library);
 
         Assert.Equal(
             AdvancedPermissionsConstants.EveryoneRoleDisplayName,
             await bound.GetRoleDisplayNameAsync(AdvancedPermissionsConstants.EveryoneRoleAlias));
-        Assert.Equal("Allowed", bound.GetStateText(Core.Models.PermissionState.Allow));
-        Assert.Equal(Sut.GetScopeText(Core.Models.PermissionScope.ThisNodeOnly), bound.GetScopeText(Core.Models.PermissionScope.ThisNodeOnly));
+        Assert.Equal("Allowed", bound.GetStateText(Abstractions.Models.PermissionState.Allow));
+        Assert.Equal(Sut.GetScopeText(Abstractions.Models.PermissionScope.ThisNodeOnly), bound.GetScopeText(Abstractions.Models.PermissionScope.ThisNodeOnly));
     }
 
     /// <summary>
@@ -216,7 +218,7 @@ public sealed class PermissionPresenterDomainTests
             ],
             EntriesAnalyzed: 1);
 
-        var message = (await Sut.For(PermissionDomain.Library).ToFriendlyAuditAsync(report)).Findings.Single().Message;
+        var message = (await Presenter(PermissionDomain.Library).ToFriendlyAuditAsync(report)).Findings.Single().Message;
 
         Assert.DoesNotContain("nobody can create it at all", message, StringComparison.Ordinal);
         Assert.DoesNotContain("further down", message, StringComparison.Ordinal);
@@ -243,7 +245,7 @@ public sealed class PermissionPresenterDomainTests
             ],
             EntriesAnalyzed: 1);
 
-        var finding = (await Sut.For(PermissionDomain.Library).ToFriendlyAuditAsync(report)).Findings.Single();
+        var finding = (await Presenter(PermissionDomain.Library).ToFriendlyAuditAsync(report)).Findings.Single();
 
         Assert.Contains("the Library's Default permissions row", finding.Message, StringComparison.Ordinal);
         Assert.Equal("Default permissions (Library)", finding.Node);

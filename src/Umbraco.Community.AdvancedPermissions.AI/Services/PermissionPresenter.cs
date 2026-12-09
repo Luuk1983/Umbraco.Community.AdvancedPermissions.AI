@@ -1,35 +1,35 @@
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Models;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 
 /// <summary>
-/// Default <see cref="IPermissionPresenter"/>. Resolves role aliases to user group names via
-/// <see cref="IUserGroupService"/> and node keys to content names via <see cref="IEntityService"/>,
-/// mirroring the lookup the management API meta controller uses. Role lookups are cached for the
-/// lifetime of the call chain so a single tool invocation never pages the user group service twice.
+/// Default <see cref="IPermissionPresenter"/>. Names user groups from the call's
+/// <see cref="UserGroupDirectory"/> and node keys via <see cref="IEntityService"/>, mirroring the lookup the
+/// management API meta controller uses.
 /// </summary>
-/// <param name="userGroupService">The Umbraco user group service used to resolve role display names.</param>
+/// <remarks>
+/// One instance serves one tool call (see <see cref="IPermissionPresenterFactory"/>), so it may remember what
+/// it has looked up: the user group names were read once for the call, and each node name is looked up once
+/// and then answered from memory. Neither outlives the call, so a rename always shows in the next answer.
+/// </remarks>
+/// <param name="groups">The call's snapshot of the user groups, used to name them.</param>
 /// <param name="entityService">The Umbraco entity service used to resolve node names.</param>
 /// <param name="contentTypeService">The Umbraco content-type service used to resolve document type display names.</param>
 /// <param name="domain">
-/// The permission tree node keys are resolved against. Defaults to <see cref="PermissionDomain.Content"/>
-/// so the content tools — and every v17 call site — are unaffected; the Library tools bind their own via
-/// <see cref="For(PermissionDomain)"/>.
+/// The permission tree node keys are resolved against, and whose Default permissions row the virtual root
+/// is named as.
 /// </param>
-public sealed class PermissionPresenter(
-    IUserGroupService userGroupService,
+internal sealed class PermissionPresenter(
+    UserGroupDirectory groups,
     IEntityService entityService,
     IContentTypeService contentTypeService,
-    PermissionDomain domain = PermissionDomain.Content)
+    PermissionDomain domain)
     : IPermissionPresenter
 {
-    /// <summary>The page size used when enumerating user groups, mirroring the roles metadata endpoint.</summary>
-    private const int PageSize = 100;
-
     /// <summary>The generic label used when a content node key cannot be resolved to a name.</summary>
     private const string UnresolvedNodeLabel = "this node";
 
@@ -98,28 +98,27 @@ public sealed class PermissionPresenter(
         "place for everyone else.";
 
     /// <summary>
-    /// Lazily-built map of user group alias to display name, cached for the lifetime of this
-    /// presenter instance so repeated role lookups within a single tool call do not re-page.
+    /// The node names this presenter has looked up or been handed, by key. One answer names the same few
+    /// nodes in every reasoning line, so each is looked up once. A plain dictionary: a presenter serves one
+    /// tool call, whose steps run one after another.
     /// </summary>
-    private IReadOnlyDictionary<string, string>? _roleNameCache;
+    private readonly Dictionary<Guid, string> _nodeNames = [];
 
     /// <inheritdoc />
-    public async Task<string> GetRoleDisplayNameAsync(string roleAlias, CancellationToken cancellationToken = default)
+    public Task<string> GetRoleDisplayNameAsync(string roleAlias, CancellationToken cancellationToken = default) =>
+        Task.FromResult(groups.DisplayName(roleAlias));
+
+    /// <inheritdoc />
+    public void RememberNames(IEnumerable<(Guid Key, string Name)> nodes)
     {
-        if (roleAlias == AdvancedPermissionsConstants.EveryoneRoleAlias)
+        foreach (var (key, name) in nodes)
         {
-            return AdvancedPermissionsConstants.EveryoneRoleDisplayName;
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                _nodeNames[key] = name;
+            }
         }
-
-        var map = await GetRoleNameMapAsync();
-        return map.TryGetValue(roleAlias, out var name) ? name : roleAlias;
     }
-
-    /// <inheritdoc />
-    public IPermissionPresenter For(PermissionDomain target) =>
-        target == domain
-            ? this
-            : new PermissionPresenter(userGroupService, entityService, contentTypeService, target);
 
     /// <inheritdoc />
     public string GetVerbDisplayName(string verb)
@@ -200,7 +199,16 @@ public sealed class PermissionPresenter(
             return domain == PermissionDomain.Library ? LibraryVirtualRootLabel : VirtualRootLabel;
         }
 
-        return domain == PermissionDomain.Library ? GetLibraryNodeName(nodeKey) : GetContentNodeName(nodeKey);
+        if (_nodeNames.TryGetValue(nodeKey, out var known))
+        {
+            return known;
+        }
+
+        // The generic fallback is remembered too: a key that did not resolve once will not resolve on the
+        // next reasoning line of the same answer either.
+        var name = domain == PermissionDomain.Library ? GetLibraryNodeName(nodeKey) : GetContentNodeName(nodeKey);
+        _nodeNames[nodeKey] = name;
+        return name;
     }
 
     /// <summary>Resolves a content node key to its name, or the generic content fallback.</summary>
@@ -565,37 +573,4 @@ public sealed class PermissionPresenter(
         1 => $"the {names[0]} user group",
         _ => $"the {Join(names)} user groups",
     };
-
-    /// <summary>
-    /// Builds (once) and returns the map of user group alias to display name, paging the user group
-    /// service exactly as the roles metadata endpoint does.
-    /// </summary>
-    /// <returns>The alias-to-name map.</returns>
-    private async Task<IReadOnlyDictionary<string, string>> GetRoleNameMapAsync()
-    {
-        if (_roleNameCache is not null)
-        {
-            return _roleNameCache;
-        }
-
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        var skip = 0;
-        while (true)
-        {
-            var page = await userGroupService.GetAllAsync(skip, PageSize);
-            foreach (var group in page.Items)
-            {
-                map[group.Alias] = group.Name ?? group.Alias;
-            }
-
-            skip += PageSize;
-            if (skip >= page.Total)
-            {
-                break;
-            }
-        }
-
-        _roleNameCache = map;
-        return map;
-    }
 }

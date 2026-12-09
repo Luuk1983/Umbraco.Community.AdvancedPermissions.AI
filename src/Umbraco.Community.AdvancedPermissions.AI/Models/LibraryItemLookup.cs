@@ -30,4 +30,4 @@ public sealed record LibraryItemCandidates(string Message, IReadOnlyList<Library
 /// <param name="NodeKey">The node the name identifies.</param>
 /// <param name="Candidates">The nodes to choose from when the name is ambiguous or only similar.</param>
 /// <param name="Error">Why nothing was found.</param>
-public sealed record LibraryItemLookup(Guid? NodeKey, LibraryItemCandidates? Candidates, string? Error);
+internal sealed record LibraryItemLookup(Guid? NodeKey, LibraryItemCandidates? Candidates, string? Error);

@@ -1,9 +1,9 @@
 using NSubstitute;
 using Umbraco.Community.AdvancedPermissions.AI.Models;
 using Umbraco.Community.AdvancedPermissions.AI.Services;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
-using Umbraco.Community.AdvancedPermissions.Core.Interfaces;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Interfaces;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 using Umbraco.Community.AdvancedPermissions.Core.Services;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
@@ -115,19 +115,6 @@ public sealed class PermissionRemediatorDomainTests
 
         Assert.NotEmpty(options);
         await AssertRead(_contentRepository);
-        await AssertNotRead(_elementRepository);
-    }
-
-    /// <summary>Omitting the domain keeps the v17 content behaviour, so existing callers are unaffected.</summary>
-    [Fact]
-    public async Task SuggestAsync_DomainOmitted_DefaultsToContent()
-    {
-        SetupDenyOverInheritedAllow(_contentRepository, AdvancedPermissionsConstants.VerbDelete);
-
-        var options = await CreateSut().SuggestAsync(
-            _node, [_root, _node], Roles, AdvancedPermissionsConstants.VerbDelete, PermissionState.Deny);
-
-        Assert.NotEmpty(options);
         await AssertNotRead(_elementRepository);
     }
 

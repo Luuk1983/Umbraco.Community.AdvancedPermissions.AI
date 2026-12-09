@@ -21,7 +21,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// <param name="lookupGuard">Whether the asker may see the whole Library (Users-section access).</param>
 /// <param name="startNodeReach">Which nodes the asker's Library start nodes hide.</param>
 /// <param name="backOfficeSecurityAccessor">Resolves the asker.</param>
-public sealed class LibraryItemNameResolver(
+internal sealed class LibraryItemNameResolver(
     IEntitySearchService search,
     IEntityService entityService,
     IElementTreeResolver treeResolver,
@@ -100,7 +100,10 @@ public sealed class LibraryItemNameResolver(
         var visible = new List<IEntitySlim>(found.Count);
         foreach (var entity in found)
         {
-            var reach = await startNodeReach.ForUserAsync(asker, entity.Key, PermissionDomain.Library);
+            // The search result carries the node's path, so the node is not fetched again to read it. An
+            // empty path is "cannot tell", as a lookup that found nothing would be, and so not hidden.
+            var path = string.IsNullOrEmpty(entity.Path) ? null : entity.Path;
+            var reach = await startNodeReach.ForUserAsync(asker, path, PermissionDomain.Library);
             if (reach?.Access != StartNodeReach.NotVisibleAccess)
             {
                 visible.Add(entity);

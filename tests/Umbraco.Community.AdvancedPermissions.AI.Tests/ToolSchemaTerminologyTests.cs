@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using Microsoft.Extensions.AI;
 using Umbraco.Community.AdvancedPermissions.AI.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
@@ -39,6 +41,7 @@ public sealed class ToolSchemaTerminologyTests
         typeof(ExplainSubject),
         typeof(ExplainAspect),
         typeof(LibraryAspect),
+        typeof(ExplainPlace),
         typeof(ExplainResponseFormat),
         typeof(AuditScope),
         typeof(AuditDomain),
@@ -49,6 +52,9 @@ public sealed class ToolSchemaTerminologyTests
         typeof(AccessRemediation),
         typeof(AccessRoster),
         typeof(AccessRosterReport),
+        typeof(RecycleBinAction),
+        typeof(RecycleBinExplanation),
+        typeof(RecycleBinRoster),
         typeof(AccessError),
         typeof(TypeCreateVerdict),
         typeof(TypeCreateExplanation),
@@ -65,6 +71,10 @@ public sealed class ToolSchemaTerminologyTests
         typeof(StartNodeRef),
         typeof(LibraryItemCandidates),
         typeof(LibraryItemCandidate),
+        typeof(ContentNodeCandidates),
+        typeof(ContentNodeCandidate),
+        typeof(UserCandidates),
+        typeof(UserCandidate),
     ];
 
     /// <summary>
@@ -99,8 +109,9 @@ public sealed class ToolSchemaTerminologyTests
     /// <param name="type">The type to inspect.</param>
     /// <param name="expectedMember">The member name that must exist.</param>
     [Theory]
-    [InlineData("ExplainAccessArgs", typeof(ExplainAccessArgs), "UserGroupAlias")]
-    [InlineData("AuditPermissionsArgs", typeof(AuditPermissionsArgs), "UserGroupAlias")]
+    [InlineData("ExplainAccessArgs", typeof(ExplainAccessArgs), "UserGroup")]
+    [InlineData("ExplainLibraryAccessArgs", typeof(ExplainLibraryAccessArgs), "UserGroup")]
+    [InlineData("AuditPermissionsArgs", typeof(AuditPermissionsArgs), "UserGroup")]
     [InlineData("AccessReason", typeof(AccessReason), "UserGroup")]
     [InlineData("AccessRemediation", typeof(AccessRemediation), "UserGroup")]
     [InlineData("AccessRoster", typeof(AccessRoster), "AllowedUserGroups")]
@@ -117,6 +128,69 @@ public sealed class ToolSchemaTerminologyTests
         Assert.True(
             names.Contains(expectedMember),
             $"{typeName} is missing the user-group member '{expectedMember}'.");
+    }
+
+    /// <summary>The three argument records, whose schema the model fills in.</summary>
+    /// <returns>The argument types.</returns>
+    public static TheoryData<Type> ArgumentTypes() =>
+    [
+        typeof(ExplainAccessArgs),
+        typeof(ExplainLibraryAccessArgs),
+        typeof(AuditPermissionsArgs),
+    ];
+
+    /// <summary>
+    /// The argument names exactly as the model sees them: the top-level properties of the JSON schema that
+    /// Umbraco AI generates for a tool, built here the same way (<c>AIJsonUtilities.CreateJsonSchema</c>
+    /// over the argument record, with Umbraco AI's own serializer options). Reading the generated schema
+    /// rather than the C# names keeps the test honest about naming policies and attribute overrides.
+    /// </summary>
+    /// <param name="argsType">The argument record.</param>
+    /// <returns>The schema's property names.</returns>
+    private static IReadOnlyList<string> SchemaPropertyNames(Type argsType)
+    {
+        var schema = AIJsonUtilities.CreateJsonSchema(
+            argsType,
+            description: null,
+            hasDefaultValue: false,
+            defaultValue: null,
+            serializerOptions: global::Umbraco.AI.Core.Constants.DefaultJsonSerializerOptions);
+
+        return schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToList();
+    }
+
+    /// <summary>
+    /// The model types a permission, never a "verb": the terminology rule says "the Delete permission", and
+    /// an argument called <c>verb</c> is the counter-example it would have to type on every call. The
+    /// content tool used to say <c>verb</c> while the Library tool already said <c>permission</c>.
+    /// </summary>
+    /// <param name="argsType">The argument record.</param>
+    [Theory]
+    [MemberData(nameof(ArgumentTypes))]
+    public void ToolSchema_UsesPermissionNotVerb(Type argsType)
+    {
+        var names = SchemaPropertyNames(argsType);
+
+        Assert.DoesNotContain(names, n => n.Contains("verb", StringComparison.OrdinalIgnoreCase));
+        if (argsType != typeof(AuditPermissionsArgs))
+        {
+            Assert.Contains("permission", names);
+        }
+    }
+
+    /// <summary>
+    /// The user group argument takes a display name or an alias, so it is called <c>userGroup</c>, not
+    /// <c>userGroupAlias</c> — a name that told the model to pass the one form it never sees.
+    /// </summary>
+    /// <param name="argsType">The argument record.</param>
+    [Theory]
+    [MemberData(nameof(ArgumentTypes))]
+    public void ToolSchema_UsesUserGroupNotAlias(Type argsType)
+    {
+        var names = SchemaPropertyNames(argsType);
+
+        Assert.DoesNotContain(names, n => n.Contains("alias", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("userGroup", names);
     }
 
     /// <summary>
@@ -143,6 +217,8 @@ public sealed class ToolSchemaTerminologyTests
         // model, so neither is ever serialized.
         [typeof(AuditFinding)] = "internal carrier of base-package values; converted by the presenter",
         [typeof(LibraryItemLookup)] = "internal outcome of the name lookup; the tool returns its candidates or an AccessError instead",
+        [typeof(ContentNodeLookup)] = "internal outcome of the page name lookup; the tool returns its candidates or an AccessError instead",
+        [typeof(UserLookup)] = "internal outcome of the user lookup; the tool returns its candidates or an AccessError instead",
         [typeof(RemediationOption)] = "internal carrier of base-package values; converted by the presenter",
         [typeof(AuditReport)] = "internal; projected to FriendlyAuditReport before the model sees it",
         [typeof(RemediationActionKind)] = "internal ranking/wording driver on RemediationOption",
@@ -151,11 +227,19 @@ public sealed class ToolSchemaTerminologyTests
         // never appear in a schema.
         [typeof(PermissionDomain)] = "internal plumbing; the model selects a tool by name, not a domain",
         [typeof(LibraryNodeKind)] = "internal; drives applicability, surfaced only as a 'Not applicable' result",
+
+        // The knowledge set's sources. Rendered to Markdown, never serialized; the rendered text answers
+        // to the knowledge-text terminology tests instead.
+        [typeof(PermissionConcepts)] = "rendered to the concepts knowledge item; its text is checked as knowledge",
+        [typeof(EditorGuide)] = "rendered to the editors knowledge item; its text is checked as knowledge",
+        [typeof(EditorSurface)] = "rendered to the editors knowledge item; its text is checked as knowledge",
     };
 
     /// <summary>
-    /// Guards the guard: every public model type is either declared model-visible (and therefore
-    /// terminology-checked above) or explicitly excluded with a reason.
+    /// Guards the guard: every model type, public or internal, is either declared model-visible (and
+    /// therefore terminology-checked above) or explicitly excluded with a reason. Internal types count too:
+    /// a tool can return one just as well, and since 19.0.0 the carriers that never reach the model are
+    /// internal.
     /// </summary>
     /// <remarks>
     /// <see cref="ModelVisibleTypes"/> is hand-maintained, so without this test it silently falls behind
@@ -173,15 +257,15 @@ public sealed class ToolSchemaTerminologyTests
             .Select(row => (Type)row[0])
             .ToHashSet();
 
-        var publicModelTypes = typeof(ExplainAccessArgs).Assembly
+        var modelTypes = typeof(ExplainAccessArgs).Assembly
             .GetTypes()
-            .Where(t => t.IsPublic
+            .Where(t => !t.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
                         && t.Namespace == typeof(ExplainAccessArgs).Namespace
                         && (t.IsEnum || t.IsClass)
                         && !t.IsAbstract
                         && !t.IsNested);
 
-        var unaccounted = publicModelTypes
+        var unaccounted = modelTypes
             .Where(t => !declared.Contains(t) && !DeliberatelyNotModelVisible.ContainsKey(t))
             .Select(t => t.Name)
             .OrderBy(n => n)

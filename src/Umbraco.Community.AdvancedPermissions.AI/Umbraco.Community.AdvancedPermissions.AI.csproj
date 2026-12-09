@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -27,12 +27,12 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>package_logo_128x128.png</PackageIcon>
 
-    <!-- Versioning: MinVer derives version from git tags (e.g. v18.0.0). Standalone repo, so a
+    <!-- Versioning: MinVer derives version from git tags (e.g. v19.0.0). Standalone repo, so a
          plain "v" prefix (no "ai-v" disambiguation needed). The v17 line is maintained on the
-         v17/main branch, which keeps 17.0 here. -->
+         v17/main branch (17.x) and the v18 line on v18/main (18.x); main is the v19 line. -->
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <MinVerAutoIncrement>minor</MinVerAutoIncrement>
-    <MinVerMinimumMajorMinor>18.0</MinVerMinimumMajorMinor>
+    <MinVerMinimumMajorMinor>19.0</MinVerMinimumMajorMinor>
 
     <!-- Symbols package + SourceLink -->
     <IncludeSymbols>true</IncludeSymbols>
@@ -62,10 +62,12 @@
     <PackageReference Include="Umbraco.Community.AdvancedPermissions" />
   </ItemGroup>
 
-  <!-- Expose internal types (e.g. the assembly marker) to the test project so they can be tested
-       without widening accessibility in the shipped package. -->
+  <!-- Expose the internal services and tools to the test project so they can be tested without widening
+       accessibility in the shipped package. DynamicProxyGenAssembly2 is the assembly NSubstitute (Castle
+       DynamicProxy) emits its substitutes into; it needs to see the internal interfaces to implement them. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Umbraco.Community.AdvancedPermissions.AI.Tests" />
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
   </ItemGroup>
 
   <!-- Sync umbraco-package.json version with the MinVer-derived version at build time. The source

@@ -1,7 +1,7 @@
 using Umbraco.Community.AdvancedPermissions.AI.Models;
 using Umbraco.Community.AdvancedPermissions.AI.Services;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 
@@ -86,14 +86,6 @@ public sealed class PermissionAuditAnalyzerDomainTests
     public void Analyze_Library_DocumentReadVerb_IsNotTreatedAsTheLibraryBaseline() =>
         Assert.True(HasBroadWriteFinding(
             _sut.Analyze([EveryoneRootAllow(AdvancedPermissionsConstants.VerbRead)], AuditDomain.Library)));
-
-    /// <summary>Omitting the domain keeps the v17 content behaviour, so existing callers are unaffected.</summary>
-    [Fact]
-    public void Analyze_DomainOmitted_DefaultsToContent()
-    {
-        Assert.False(HasBroadWriteFinding(_sut.Analyze([EveryoneRootAllow(AdvancedPermissionsConstants.VerbRead)])));
-        Assert.True(HasBroadWriteFinding(_sut.Analyze([EveryoneRootAllow(AdvancedPermissionsConstants.VerbDelete)])));
-    }
 
     /// <summary>
     /// The domain-independent rules keep working in the Library: a priority override is still surfaced,

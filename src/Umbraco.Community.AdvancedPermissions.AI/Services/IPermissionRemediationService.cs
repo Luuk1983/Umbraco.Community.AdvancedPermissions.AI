@@ -1,5 +1,5 @@
 using Umbraco.Community.AdvancedPermissions.AI.Models;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 
@@ -19,12 +19,12 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// <para>
 /// It is strictly read-and-simulate: it reads the current entries once via the repository, applies
 /// candidate mutations to an in-memory copy, and re-resolves via
-/// <see cref="Core.Interfaces.IPermissionResolver"/> (never the cached
-/// <see cref="Core.Interfaces.IAdvancedPermissionService"/>, whose L2 cache would ignore the mutations).
+/// <see cref="Abstractions.Interfaces.IPermissionResolver"/> (never the cached
+/// <see cref="Abstractions.Interfaces.IAdvancedPermissionService"/>, whose L2 cache would ignore the mutations).
 /// It never writes, deletes, or persists anything.
 /// </para>
 /// </remarks>
-public interface IPermissionRemediationService
+internal interface IPermissionRemediationService
 {
     /// <summary>
     /// Suggests the confirmed changes that would make <paramref name="verb"/> allowed for the supplied
@@ -50,8 +50,8 @@ public interface IPermissionRemediationService
     /// candidate mutations and the confirming re-resolution are identical for both trees, because the
     /// resolver is pure and indifferent to which table an entry came from. Reading the wrong tree would
     /// simulate against the wrong entry set and produce a "confirmed" fix that changes nothing, so the
-    /// caller states its domain explicitly rather than having it inferred from the verb. Defaults to
-    /// <see cref="PermissionDomain.Content"/>, preserving the pre-v18 behaviour for existing callers.
+    /// caller states its domain explicitly rather than having it inferred from the verb. Required, with no
+    /// default: a forgotten argument would silently simulate against the content tree.
     /// </param>
     /// <param name="cancellationToken">Token to support cancellation.</param>
     /// <returns>
@@ -64,6 +64,6 @@ public interface IPermissionRemediationService
         IReadOnlyList<string> roleAliases,
         string verb,
         PermissionState defaultState,
-        PermissionDomain domain = PermissionDomain.Content,
+        PermissionDomain domain,
         CancellationToken cancellationToken = default);
 }

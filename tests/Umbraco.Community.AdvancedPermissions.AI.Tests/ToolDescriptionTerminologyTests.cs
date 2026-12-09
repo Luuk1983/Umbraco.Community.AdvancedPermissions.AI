@@ -1,3 +1,7 @@
+using System.ComponentModel;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Text.RegularExpressions;
 using NSubstitute;
 using Umbraco.AI.Core;
 using Umbraco.AI.Core.Contexts.KnowledgeSets;
@@ -8,7 +12,7 @@ using Umbraco.Community.AdvancedPermissions.AI.Context;
 using Umbraco.Community.AdvancedPermissions.AI.Knowledge;
 using Umbraco.Community.AdvancedPermissions.AI.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Tools;
-using Umbraco.Community.AdvancedPermissions.Core.Interfaces;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Interfaces;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 
@@ -37,7 +41,7 @@ public sealed class ToolDescriptionTerminologyTests
     private static ExplainAccessTool NewExplainAccess() => new(
         Substitute.For<IAdvancedPermissionService>(),
         Substitute.For<IContentPathResolver>(),
-        Substitute.For<IPermissionPresenter>(),
+        Substitute.For<IPermissionPresenterFactory>(),
         Substitute.For<IUserGroupService>(),
         Substitute.For<IBackOfficeSecurityAccessor>(),
         Substitute.For<IDocTypePermissionService>(),
@@ -46,14 +50,16 @@ public sealed class ToolDescriptionTerminologyTests
         Substitute.For<IPermissionRemediationService>(),
         Substitute.For<IUserService>(),
         Substitute.For<IPermissionLookupGuard>(),
-        Substitute.For<IStartNodeReachResolver>());
+        Substitute.For<IStartNodeReachResolver>(),
+        Substitute.For<IContentNodeNameResolver>(),
+        Substitute.For<IUserNameResolver>());
 
     /// <summary>Builds the Library explain tool with throwaway substitutes, purely to read its description.</summary>
     /// <returns>The tool.</returns>
     private static ExplainLibraryAccessTool NewExplainLibraryAccess() => new(
         Substitute.For<IElementNodePermissionService>(),
         Substitute.For<IElementTreeResolver>(),
-        Substitute.For<IPermissionPresenter>(),
+        Substitute.For<IPermissionPresenterFactory>(),
         Substitute.For<IUserGroupService>(),
         Substitute.For<IBackOfficeSecurityAccessor>(),
         Substitute.For<IDocTypePermissionService>(),
@@ -62,7 +68,8 @@ public sealed class ToolDescriptionTerminologyTests
         Substitute.For<IUserService>(),
         Substitute.For<IPermissionLookupGuard>(),
         Substitute.For<IStartNodeReachResolver>(),
-        Substitute.For<ILibraryItemNameResolver>());
+        Substitute.For<ILibraryItemNameResolver>(),
+        Substitute.For<IUserNameResolver>());
 
     /// <summary>Builds the audit tool with throwaway substitutes, purely to read its description.</summary>
     /// <returns>The tool.</returns>
@@ -71,9 +78,8 @@ public sealed class ToolDescriptionTerminologyTests
         Substitute.For<IElementPermissionRepository>(),
         Substitute.For<IDocTypePermissionRepository>(),
         Substitute.For<IPermissionAuditAnalyzer>(),
-        Substitute.For<IPermissionPresenter>(),
+        Substitute.For<IPermissionPresenterFactory>(),
         Substitute.For<IEntityService>(),
-        Substitute.For<IElementTreeResolver>(),
         Substitute.For<IUserGroupService>(),
         Substitute.For<IPermissionLookupGuard>(),
         Substitute.For<IStartNodeReachResolver>());
@@ -139,7 +145,8 @@ public sealed class ToolDescriptionTerminologyTests
         "a specific role",
         "single role",
         "descendants' rules", // entries are entries, never rules
-        "roleAlias",          // the argument is userGroupAlias; naming the old one would send the model wrong
+        "roleAlias",          // the argument is userGroup; naming an old one would send the model wrong
+        "userGroupAlias",     // renamed to userGroup in 19.0.0: it takes a display name or an alias
         "all-roles",          // the subject value is all-user-groups
         "scope=role",         // the audit scope value is user-group
     ];
@@ -200,6 +207,123 @@ public sealed class ToolDescriptionTerminologyTests
             Assert.DoesNotContain("uap_explain_editors", text, StringComparison.Ordinal);
         });
     }
+
+    /// <summary>
+    /// A whole-word "verb" or "verbs". Whole-word, so "verbatim" is not caught.
+    /// </summary>
+    private static readonly Regex VerbWord = new(@"\bverbs?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// After the 19.0.0 schema renames, no text the model reads may still say "verb" or
+    /// <c>userGroupAlias</c>: the arguments are <c>permission</c> and <c>userGroup</c>, and the terminology
+    /// rule calls an action a permission. A leftover in a description or an error message would teach the
+    /// old name back, or send the model to an argument that no longer exists.
+    /// </summary>
+    /// <remarks>
+    /// The sources are every tool description, every <see cref="DescriptionAttribute"/> on the argument
+    /// records, the knowledge text, every grounding variant, and every string literal compiled into the
+    /// package — which is where the returned error messages live ("A userGroup is required …"). Reading the
+    /// literals out of the IL catches an error message no test happens to trigger.
+    /// </remarks>
+    [Fact]
+    public void ModelVisibleText_NeverSaysVerbOrUserGroupAlias()
+    {
+        var argumentDescriptions = new[] { typeof(Models.ExplainAccessArgs), typeof(Models.ExplainLibraryAccessArgs), typeof(Models.AuditPermissionsArgs) }
+            .SelectMany(t => t.GetProperties())
+            .Select(p => p.GetCustomAttribute<DescriptionAttribute>()?.Description)
+            .OfType<string>()
+            .ToList();
+        Assert.NotEmpty(argumentDescriptions);
+
+        var literals = StringLiteralsIn(typeof(ExplainAccessTool).Assembly).ToList();
+        Assert.Contains(literals, l => l.Contains("is required when", StringComparison.Ordinal));
+
+        var texts = AllDescriptions().Select(row => (string)row[1])
+            .Concat(AllKnowledgeText().Select(row => (string)row[1]))
+            .Concat(AllGroundingVariants())
+            .Concat(argumentDescriptions)
+            .Concat(literals);
+
+        var violations = texts
+            .Where(t => VerbWord.IsMatch(t) || t.Contains("userGroupAlias", StringComparison.OrdinalIgnoreCase))
+            .Select(t => t.Length > 120 ? t[..120] + "…" : t)
+            .Distinct()
+            .ToList();
+
+        Assert.True(
+            violations.Count == 0,
+            "Model-visible text still says 'verb' or 'userGroupAlias':" + Environment.NewLine
+            + string.Join(Environment.NewLine, violations));
+    }
+
+    /// <summary>Every IL opcode, by its value, for walking method bodies.</summary>
+    private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(f => (OpCode)f.GetValue(null)!)
+        .ToDictionary(o => o.Value);
+
+    /// <summary>
+    /// Every string literal (<c>ldstr</c>) in every method and constructor body of an assembly, including
+    /// the compiler-generated async state machines where the tools build their error messages.
+    /// </summary>
+    /// <remarks>
+    /// Two kinds of literal are left out because the model never reads them: code a source generator adds
+    /// outside the package's namespace (the build embeds the XML documentation for OpenAPI that way), and
+    /// members the compiler synthesizes, such as a record's <c>PrintMembers</c>, which spell out internal
+    /// property names for <c>ToString</c> only.
+    /// </remarks>
+    /// <param name="assembly">The assembly to read.</param>
+    /// <returns>The literals, in no particular order.</returns>
+    private static IEnumerable<string> StringLiteralsIn(Assembly assembly)
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+                                 | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        const string ownNamespace = "Umbraco.Community.AdvancedPermissions.AI";
+
+        foreach (var type in assembly.GetTypes().Where(t => t.Namespace?.StartsWith(ownNamespace, StringComparison.Ordinal) == true))
+        {
+            foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all))
+                         .Where(m => !m.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), inherit: false)))
+            {
+                var il = method.GetMethodBody()?.GetILAsByteArray();
+                if (il is null)
+                {
+                    continue;
+                }
+
+                var i = 0;
+                while (i < il.Length)
+                {
+                    var twoByte = il[i] == 0xFE;
+                    var value = twoByte ? unchecked((short)(0xFE00 | il[i + 1])) : il[i];
+                    i += twoByte ? 2 : 1;
+
+                    var opCode = OpCodesByValue[value];
+                    if (opCode == OpCodes.Ldstr)
+                    {
+                        yield return method.Module.ResolveString(BitConverter.ToInt32(il, i));
+                    }
+
+                    i += OperandSize(opCode.OperandType, il, i);
+                }
+            }
+        }
+    }
+
+    /// <summary>The size in bytes of an instruction's operand.</summary>
+    /// <param name="operandType">The opcode's operand type.</param>
+    /// <param name="il">The method body, for the switch instruction's variable-length table.</param>
+    /// <param name="offset">Where the operand starts.</param>
+    /// <returns>The operand size.</returns>
+    private static int OperandSize(OperandType operandType, byte[] il, int offset) => operandType switch
+    {
+        OperandType.InlineNone => 0,
+        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+        OperandType.InlineVar => 2,
+        OperandType.InlineI8 or OperandType.InlineR => 8,
+        OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, offset)),
+        _ => 4,
+    };
 
     /// <summary>
     /// The two tools that talk about groups must name them "user groups", matching the prompt, so the
@@ -265,6 +389,67 @@ public sealed class ToolDescriptionTerminologyTests
         Assert.Contains("start nodes are always checked", description, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("no `startNodes` means", description, StringComparison.Ordinal);
         Assert.Contains("never say start nodes were not taken into account", description, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Live test 2026-12-07: "Why can't Rita update Blog?" asked from a dashboard got "send me the GUID
+    /// keys". The description must offer the page's name and the person's name or email, and say never to
+    /// ask the editor for a key.
+    /// </summary>
+    [Fact]
+    public void ExplainDescription_OffersNamesInsteadOfKeys()
+    {
+        var description = NewExplainAccess().Description;
+
+        Assert.Contains("`nodeName`", description, StringComparison.Ordinal);
+        Assert.Contains("`user`", description, StringComparison.Ordinal);
+        Assert.Contains("email", description, StringComparison.Ordinal);
+        Assert.Contains("never ask the editor for a key", description, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// "Can't empty the recycle bin", "can't create at the top of the tree", "can't restore": these places
+    /// have no node, so the model only finds them through <c>place</c>. Both explain tools must name it, its
+    /// two values, the questions they answer, and that a start-node block there is never fixed by an entry.
+    /// </summary>
+    /// <param name="toolName">The tool whose description is checked.</param>
+    [Theory]
+    [InlineData("uap_explain_access")]
+    [InlineData("uap_explain_library_access")]
+    public void ExplainDescription_MentionsPlace(string toolName)
+    {
+        var description = toolName == "uap_explain_access"
+            ? NewExplainAccess().Description
+            : NewExplainLibraryAccess().Description;
+
+        Assert.Contains("`place`", description, StringComparison.Ordinal);
+        Assert.Contains("`root`", description, StringComparison.Ordinal);
+        Assert.Contains("`recycle-bin`", description, StringComparison.Ordinal);
+        Assert.Contains("can't empty the recycle bin", description, StringComparison.Ordinal);
+        Assert.Contains("can't restore", description, StringComparison.Ordinal);
+        Assert.Contains("Default permissions row", description, StringComparison.Ordinal);
+        Assert.Contains("include the root", description, StringComparison.Ordinal);
+    }
+
+    /// <summary>The content tool's description names the top-of-the-tree question in the editor's words.</summary>
+    [Fact]
+    public void ExplainDescription_MentionsTheTopOfTheTree()
+    {
+        Assert.Contains("can't create at the top of the tree", NewExplainAccess().Description, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The Library tool takes a person's name or email as well (the same <c>user</c> argument as the
+    /// content tool), so its description must offer it and say never to ask for a key.
+    /// </summary>
+    [Fact]
+    public void LibraryDescription_OffersTheUserByName()
+    {
+        var description = NewExplainLibraryAccess().Description;
+
+        Assert.Contains("`user`", description, StringComparison.Ordinal);
+        Assert.Contains("email", description, StringComparison.Ordinal);
+        Assert.Contains("never ask the editor for a key", description, StringComparison.Ordinal);
     }
 
     /// <summary>

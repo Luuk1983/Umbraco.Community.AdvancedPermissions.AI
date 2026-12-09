@@ -1,7 +1,7 @@
 using Umbraco.Community.AdvancedPermissions.AI.Models;
 using Umbraco.Community.AdvancedPermissions.AI.Services;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 
@@ -152,14 +152,5 @@ public sealed class PermissionAuditAnalyzerCreateFilterTests
 
         Assert.True(Has(report, "priority-override"));
         Assert.True(Has(report, "allow-deny-conflict"));
-    }
-
-    /// <summary>Omitting the domain still means the content tree, so existing callers are unaffected.</summary>
-    [Fact]
-    public void Analyze_DomainOmitted_StillDefaultsToContent()
-    {
-        Assert.True(Has(
-            _sut.Analyze([EveryoneRoot(AdvancedPermissionsConstants.VerbDelete, PermissionState.Allow)]),
-            "everyone-broad-write"));
     }
 }

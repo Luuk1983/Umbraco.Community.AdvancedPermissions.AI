@@ -39,10 +39,14 @@ public enum LibraryAspect
 /// The Library item or folder to evaluate access at. Required for <see cref="LibraryAspect.Node"/> and
 /// ignored for <see cref="LibraryAspect.ElementTypeCreate"/>, which is section-wide.
 /// </param>
-/// <param name="UserKey">The user key; required when <see cref="ExplainSubject.User"/> is chosen.</param>
-/// <param name="UserGroupAlias">
-/// The user group alias (accepts '$everyone'); required when <see cref="ExplainSubject.UserGroup"/> is
-/// chosen. Carries the value the base package calls a role alias.
+/// <param name="UserKey">
+/// The user key, for <see cref="ExplainSubject.User"/>; or pass <paramref name="User"/> instead. The key
+/// wins when both are given.
+/// </param>
+/// <param name="UserGroup">
+/// The user group, by its display name (e.g. 'Editors') or its alias, or 'All Users'; required when
+/// <see cref="ExplainSubject.UserGroup"/> is chosen. The tool resolves it to the alias the base package
+/// calls a role alias before resolving anything.
 /// </param>
 /// <param name="Permission">
 /// Optional single Library permission to focus on; omit to evaluate all of them.
@@ -63,15 +67,27 @@ public enum LibraryAspect
 /// changes that would grant it. Only honoured for <see cref="LibraryAspect.Node"/>, the
 /// current-user/user/user-group subjects, and when a single <paramref name="Permission"/> is supplied.
 /// </param>
+/// <param name="User">
+/// The user to evaluate, by name, username or email, for <see cref="ExplainSubject.User"/> when there is no
+/// key. Ignored when <paramref name="UserKey"/> is given. Text that matches several users, or only similar
+/// names, returns candidates to choose from. The same argument, with the same rules, as on
+/// <see cref="ExplainAccessArgs"/>.
+/// </param>
+/// <param name="Place">
+/// Where to evaluate access, for <see cref="LibraryAspect.Node"/>: a Library item or folder (the default),
+/// the Library root, or the Library recycle bin. With <see cref="ExplainPlace.Root"/> or
+/// <see cref="ExplainPlace.RecycleBin"/> the node arguments are ignored. Element-type creation is
+/// section-wide already, so it ignores this.
+/// </param>
 public sealed record ExplainLibraryAccessArgs(
-    [property: Description("Whose access to evaluate: current-user (the editor asking about themselves), user (a specific user, requires userKey), user-group (one user group or 'All Users', requires userGroupAlias), or all-user-groups (who can/can't do this).")]
+    [property: Description("Whose access to evaluate: current-user (the editor asking about themselves), user (a specific user, requires user or userKey), user-group (one user group or 'All Users', requires userGroup), or all-user-groups (who can/can't do this).")]
     ExplainSubject Subject,
     [property: Description("The GUID key of the Library item or folder to evaluate access at. Required when aspect is 'node'; omit for aspect=element-type-create, which is section-wide and takes no node.")]
     Guid? NodeKey = null,
-    [property: Description("The GUID key of the user to evaluate. Required when subject is 'user'.")]
+    [property: Description("The key of the user to evaluate, when you have it. Otherwise pass user (their name, username or email).")]
     Guid? UserKey = null,
     [property: Description("The user group to evaluate: its name as shown (e.g. 'Editors') or its alias, or 'All Users'. Required when subject is 'user-group'.")]
-    string? UserGroupAlias = null,
+    string? UserGroup = null,
     [property: Description("Optional Library permission such as 'Umb.Element.Delete' to focus on a single one. Omit to evaluate all of them. Ignored when aspect is 'element-type-create'.")]
     string? Permission = null,
     [property: Description("How much detail to return: concise (decision plus one summary reason per permission) or detailed (full reasoning chain).")]
@@ -83,4 +99,8 @@ public sealed record ExplainLibraryAccessArgs(
     [property: Description("When true, and access is denied, also return the concrete permission changes that would grant it.")]
     bool SuggestFix = false,
     [property: Description("The name of the Library item or folder as shown in the Library (e.g. 'Spring banner'), when you don't have its key. Ignored when nodeKey is given. If several nodes match, or only similar names, you get candidates back: ask the editor which one they mean, then call again with its nodeKey.")]
-    string? NodeName = null);
+    string? NodeName = null,
+    [property: Description("The user to evaluate when subject is 'user' and you don't have their key: their name, username or email as the editor gave it (e.g. 'Rita'). Ignored when userKey is given. If several users match, or only similar names, you get candidates back: ask the editor which person they mean, then call again with their userKey.")]
+    string? User = null,
+    [property: Description("Where to evaluate access when aspect is 'node': node (the default: a Library item or folder, given by nodeKey or nodeName), root (the top of the Library: 'can't create, move or copy at the top of the Library'), or recycle-bin (the Library recycle bin: 'can't empty it', 'can't delete it permanently', 'can't restore'). root and recycle-bin take no node: nodeKey and nodeName are ignored.")]
+    ExplainPlace Place = ExplainPlace.Node);

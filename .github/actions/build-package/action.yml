@@ -16,7 +16,8 @@ runs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: '10.0.x'
+        # The SDK is pinned in global.json (Umbraco 19 targets .NET 11), as in the base repo.
+        global-json-file: global.json
 
     # Per project, not by solution, and deliberately. The solution also holds the TestSite, which
     # pulls a whole Umbraco instance plus the Umbraco.AI runtime and the starter kit — none of
@@ -84,7 +85,13 @@ runs:
     # fine and passes every test, then nuget.org rejects it at push time with
     # "400 BadRequest: invalid Version" — which fails the release after the tag is public, and a
     # published version cannot be replaced, only unlisted and superseded. RELEASE.md records this;
-    # nothing enforced it until here. Any prerelease marker in a bound, at either end, fails.
+    # nothing enforced it until here. A prerelease marker in the UPPER bound fails.
+    #
+    # The FLOOR may be a prerelease, and on a release candidate it must be: no stable Umbraco 19
+    # exists yet, so the base package and Umbraco AI can only be required as, for example,
+    # "19.0.0-rc.2". nuget.org accepts that (the base package's own 19.0.0-rc.2 is published with
+    # "[19.0.0-rc3, 20.0.0)"); only the "-0" upper bound was ever rejected. So only the part after
+    # the comma is checked, or the single version of an exact "[x]" pin, which is its own upper bound.
     #
     # The two dependencies are named rather than counted, because dropping one is equally silent:
     # the package would install without the base package it resolves its services from, and fail
@@ -115,8 +122,16 @@ runs:
             fi
 
             echo "$pkg: $id -> $version"
+            # "[19.0.0-rc.2, 20.0.0)" -> "20.0.0"; "[19.0.0]" -> "19.0.0"; a bare "19.0.0-rc.2" is a
+            # floor with no upper bound, so there is nothing to check.
             case "$version" in
-              *-*) echo "::error::$pkg depends on $id as '$version' — a prerelease bound is rejected by nuget.org at push time"; failed=1;;
+              *,*) upper="${version#*,}";;
+              \[*\]) upper="$version";;
+              *) upper="";;
+            esac
+            upper=$(echo "$upper" | tr -d ' []()')
+            case "$upper" in
+              *-*) echo "::error::$pkg depends on $id as '$version' — the upper bound '$upper' is a prerelease, which nuget.org rejects at push time"; failed=1;;
             esac
           done
         done

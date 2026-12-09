@@ -82,6 +82,39 @@ public sealed class AdvancedPermissionsGroundingContributorTests
     }
 
     /// <summary>
+    /// Live test 2026-12-07: asked from a dashboard (no focused entity, so only the always-on half), the
+    /// copilot answered "send me the GUID keys". The always-on grounding tells it to ask for what it needs,
+    /// so it must also say that a name is enough and a key is never something to ask an editor for.
+    /// </summary>
+    [Fact]
+    public void Contribute_NoEntityType_SaysNeverAskTheEditorForAKey()
+    {
+        var context = NewContext();
+
+        _contributor.Contribute(context);
+
+        var grounding = Assert.Single(context.SystemMessageParts);
+        Assert.Contains("never ask the editor for a key", grounding, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Both explain tools take a person's name, username or email (the Library tool since 19.0.0, B6), so the
+    /// always-on grounding must not narrow that to the content tool: a model that reads it as content-only
+    /// could still ask an editor for a key on a Library question.
+    /// </summary>
+    [Fact]
+    public void Contribute_NoEntityType_SaysBothExplainToolsTakeAPersonsName()
+    {
+        var context = NewContext();
+
+        _contributor.Contribute(context);
+
+        var grounding = Assert.Single(context.SystemMessageParts);
+        Assert.Contains("both explain tools a person's name, username or email", grounding, StringComparison.Ordinal);
+        Assert.DoesNotContain("and uap_explain_access a person's name", grounding, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A document conversation is a strict SUPERSET: it must carry the concepts block as well as the
     /// document-specific guidance, in a single part. Splitting the grounding must not cost a document
     /// conversation any of the conceptual grounding it had before.
@@ -369,6 +402,42 @@ public sealed class AdvancedPermissionsGroundingContributorTests
 
         var grounding = Assert.Single(context.SystemMessageParts);
         Assert.Contains("start nodes", grounding, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The top of the tree and the recycle bin are listed among the topics to look up in the concepts
+    /// knowledge — a pointer only: the rules themselves (which permission each recycle bin action needs) live
+    /// in the knowledge item and the tool answers, never in the always-on prompt.
+    /// </summary>
+    [Fact]
+    public void Contribute_AnyContext_PointsRootAndRecycleBinQuestionsAtTheConceptsKnowledge()
+    {
+        var context = NewContext();
+
+        _contributor.Contribute(context);
+
+        var grounding = Assert.Single(context.SystemMessageParts);
+        Assert.Contains("the top of the tree and the recycle bin", grounding, StringComparison.Ordinal);
+        Assert.DoesNotContain("plus Read", grounding, StringComparison.Ordinal);
+        Assert.DoesNotContain("needs Delete", grounding, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// What the package does not control (Document Blueprints, languages) is listed among the topics to
+    /// look up in the concepts knowledge — a pointer only: the Umbraco setting names live in the knowledge
+    /// item, never in the always-on prompt.
+    /// </summary>
+    [Fact]
+    public void Contribute_AnyContext_PointsNotControlledQuestionsAtTheConceptsKnowledge()
+    {
+        var context = NewContext();
+
+        _contributor.Contribute(context);
+
+        var grounding = Assert.Single(context.SystemMessageParts);
+        Assert.Contains("what the package does not control (Document Blueprints, languages)", grounding, StringComparison.Ordinal);
+        Assert.DoesNotContain("Allow editing shared content", grounding, StringComparison.Ordinal);
+        Assert.DoesNotContain("Select document blueprint start node", grounding, StringComparison.Ordinal);
     }
 
     /// <summary>

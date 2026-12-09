@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Umbraco.AI.Core.Contexts.KnowledgeSets;
 using Umbraco.AI.Core.Tools;
 using Umbraco.Community.AdvancedPermissions.AI.Knowledge;
+using Umbraco.Community.AdvancedPermissions.AI.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 
@@ -82,6 +83,19 @@ public sealed class AdvancedPermissionsKnowledgeSetTests
     }
 
     /// <summary>
+    /// A blueprint or language question must recognise itself in the concepts item's description, or the
+    /// model never fetches the section that says the Permissions Editor is the wrong place to look.
+    /// </summary>
+    [Fact]
+    public async Task ConceptsItem_DescriptionNamesWhatThePackageDoesNotControl()
+    {
+        var description = (await GetItemsAsync())[0].Description;
+
+        Assert.NotNull(description);
+        Assert.Contains("what the package does not control (Document Blueprints, languages)", description, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The set and item descriptions are listed in the system prompt of EVERY Umbraco AI request on the
     /// site, including agents that were never allowed this package's tool scope. Naming a tool there would
     /// point those agents at something they cannot call, so the listed text names no tool at all.
@@ -150,7 +164,10 @@ public sealed class AdvancedPermissionsKnowledgeSetTests
         var editors = EditorsReference.ToMarkdown();
 
         Assert.StartsWith("# Permission concepts", concepts, StringComparison.Ordinal);
-        Assert.Equal(8, Lines(concepts).Count(l => l.StartsWith("## ", StringComparison.Ordinal)));
+        var sections = typeof(PermissionConcepts)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Count(p => p.PropertyType == typeof(string));
+        Assert.Equal(sections, Lines(concepts).Count(l => l.StartsWith("## ", StringComparison.Ordinal)));
 
         Assert.StartsWith("# Permission editors and viewers", editors, StringComparison.Ordinal);
         Assert.All(

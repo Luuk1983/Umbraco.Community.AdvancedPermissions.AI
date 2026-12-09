@@ -19,7 +19,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// shows for browsing). A name search must not reveal the Library items Umbraco hides from them.
 /// </para>
 /// </remarks>
-public interface ILibraryItemNameResolver
+internal interface ILibraryItemNameResolver
 {
     /// <summary>Looks a Library item or folder up by name.</summary>
     /// <param name="name">The name the editor used.</param>

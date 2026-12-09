@@ -1,12 +1,13 @@
+using System.Globalization;
 using Umbraco.AI.Core.Tools;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.Entities;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Models;
 using Umbraco.Community.AdvancedPermissions.AI.Services;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
-using Umbraco.Community.AdvancedPermissions.Core.Interfaces;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Interfaces;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tools;
 
@@ -17,8 +18,8 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Tools;
 /// <see cref="AuditPermissionsArgs.Scope"/>:
 /// <list type="bullet">
 /// <item><description><b>UserGroup</b> — every entry for one user group across the tree, via <see cref="INodePermissionRepository.GetByRoleAsync"/>.</description></item>
-/// <item><description><b>Subtree</b> — every entry on a node and its descendant document nodes; descendant keys are gathered from <see cref="IEntityService"/> and entries loaded via <see cref="INodePermissionRepository.GetByNodesAsync"/>.</description></item>
-/// <item><description><b>All</b> — a best-effort sweep of the whole configuration: every live document node (descendants of root) plus the virtual-root sentinel, loaded via <see cref="INodePermissionRepository.GetByNodesAsync"/>. The document-types domain reads every group's entries and keeps the same node set; the section-wide Library element-type domain keeps every entry. See the limitation note on the description.</description></item>
+/// <item><description><b>Subtree</b> — every entry on a node and its descendant nodes; descendant keys are gathered from <see cref="IEntityService"/> (for the Library, by comparing each node's own path with the root's id) and entries loaded via <see cref="INodePermissionRepository.GetByNodesAsync"/>.</description></item>
+/// <item><description><b>All</b> — the whole configuration: every user group's entries (All Users included) via <see cref="INodePermissionRepository.GetByRoleAsync"/>, keeping those on the virtual-root sentinel and on nodes that still exist, checked in one batched entity lookup. A trashed node still exists, so its entries are kept, as the earlier whole-site sweep kept them. The document-types domain keeps the same node set; the section-wide Library element-type domain keeps every entry.</description></item>
 /// </list>
 /// In every case the entries are handed to the analyzer, the findings are optionally filtered to a
 /// minimum severity, and the report is projected through the presenter.
@@ -37,13 +38,16 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Tools;
 /// <see cref="AdvancedPermissionsConstants.VerbElementCreateOfType"/>.
 /// </param>
 /// <param name="analyzer">The analyzer that inspects the entries and produces findings.</param>
-/// <param name="presenter">The presenter that maps the raw report to friendly labels.</param>
-/// <param name="entityService">The Umbraco entity service used to enumerate descendant document nodes for subtree/all scopes.</param>
-/// <param name="treeResolver">The Library tree reader, used to enumerate a Library subtree.</param>
+/// <param name="presenters">Creates the presenter that maps the raw report to friendly labels, once per call.</param>
+/// <param name="entityService">
+/// The Umbraco entity service: it enumerates the nodes of a subtree, and tells which of the nodes the
+/// entries sit on still exist for the whole-configuration audit.
+/// </param>
 /// <param name="userGroupService">
-/// The Umbraco user group service, used to enumerate every user group when sweeping the whole
-/// create-filter configuration. Those entries are keyed per user group, and the only complete way to
-/// gather them all is to ask for each group's entries in turn.
+/// The Umbraco user group service, read once per call into a <see cref="UserGroupDirectory"/>: it names the
+/// user groups in the findings, resolves the one the model asks about, and lists every group when reading
+/// the whole configuration of any domain. Entries are keyed per user group, and short of paging through
+/// every node on the site, the only way to gather them all is to ask for each group's entries in turn.
 /// </param>
 /// <param name="lookupGuard">Refuses the audit unless the asker has Users-section access, as the base package's audit endpoints do.</param>
 /// <param name="startNodeReach">
@@ -51,14 +55,13 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Tools;
 /// entries a group cannot benefit from.
 /// </param>
 [AITool("uap_audit_permissions", "Audit permissions", ScopeId = "advanced-permissions:read")]
-public sealed class AuditPermissionsTool(
+internal sealed class AuditPermissionsTool(
     IAdvancedPermissionRepository repository,
     IElementPermissionRepository elementRepository,
     IDocTypePermissionRepository docTypeRepository,
     IPermissionAuditAnalyzer analyzer,
-    IPermissionPresenter presenter,
+    IPermissionPresenterFactory presenters,
     IEntityService entityService,
-    IElementTreeResolver treeResolver,
     IUserGroupService userGroupService,
     IPermissionLookupGuard lookupGuard,
     IStartNodeReachResolver startNodeReach)
@@ -67,20 +70,27 @@ public sealed class AuditPermissionsTool(
     /// <summary>The page size used when enumerating descendant document nodes.</summary>
     private const int PageSize = 500;
 
-    /// <summary>The page size used when enumerating user groups, mirroring the roles metadata endpoint.</summary>
-    private const int RolePageSize = 100;
+    /// <summary>
+    /// The most node keys sent in one entity lookup. Each key is one SQL parameter, and SQL Server takes at
+    /// most 2,100 in a statement; the entity service does not split the multi-type key lookup itself.
+    /// </summary>
+    private const int LookupChunkSize = 1000;
+
+    /// <summary>The object types a content node can be.</summary>
+    private static readonly UmbracoObjectTypes[] ContentObjectTypes = [UmbracoObjectTypes.Document];
+
+    /// <summary>
+    /// The object types a Library node can be: an item or a folder. Always read together, through the
+    /// multi-type overloads, which (unlike the single-type <c>GetAll</c>) are safe for element containers.
+    /// </summary>
+    private static readonly UmbracoObjectTypes[] LibraryObjectTypes =
+        [UmbracoObjectTypes.Element, UmbracoObjectTypes.ElementContainer];
 
     /// <summary>
     /// The maximum number of findings returned. Larger sweeps (notably <see cref="AuditScope.All"/>) can
     /// produce many findings; the report is capped to keep the answer readable and truncation is noted.
     /// </summary>
     private const int MaxFindings = 100;
-
-    /// <summary>
-    /// Maps the user group the model names — usually by display name, which is all it ever sees — to the
-    /// real alias, so an unknown alias is never silently resolved as a group with no entries.
-    /// </summary>
-    private readonly UserGroupNameResolver _userGroupNames = new(userGroupService);
 
     /// <inheritdoc />
     public override string Description =>
@@ -98,7 +108,7 @@ public sealed class AuditPermissionsTool(
         "That is the WHOLE rule set — a clean result means these checks found nothing, not that the " +
         "configuration was verified correct, so do not present it as a broader all-clear, and do not claim a " +
         "check that is not in this list. " +
-        "Set `scope`: `user-group` (every entry for one user group — the default, and it requires `userGroupAlias`), " +
+        "Set `scope`: `user-group` (every entry for one user group — the default, and it requires `userGroup`, its name as shown or its alias), " +
         "`subtree` (everything under a node, requires `nodeKey`), or `all` (the whole configuration, needs nothing else). " +
         "Optionally filter by minimum severity. " +
         "Use for 'audit/review the permissions for the Editors user group' (scope=user-group), 'any risks under /News?' " +
@@ -114,9 +124,11 @@ public sealed class AuditPermissionsTool(
         "A finding in either create-filter domain names the document type or element type it concerns — always " +
         "relay that, since a group can have entries for many types. " +
         "Needs access to the Users section, like the base package's own viewers. " +
-        "Note: `all` is best-effort — in every per-node domain (`content`, `library`, `document-types`) it sweeps " +
-        "every live node plus the Default permissions row, so entries left behind on deleted/trashed nodes are " +
-        "not included; `library-element-types` has no nodes and reads every entry.";
+        "Note: `all` is best-effort — it reads every current user group's entries (All Users included), and " +
+        "in every per-node domain (`content`, `library`, `document-types`) it keeps those on the Default " +
+        "permissions row and on nodes that still exist, including nodes in the recycle bin; entries left behind " +
+        "on deleted nodes, or by a user group that has since been deleted, are not included. " +
+        "`library-element-types` has no nodes and keeps every entry it reads.";
 
     /// <inheritdoc />
     protected override async Task<object> ExecuteAsync(AuditPermissionsArgs args, CancellationToken cancellationToken = default)
@@ -126,15 +138,20 @@ public sealed class AuditPermissionsTool(
             return new AccessError(PermissionLookupGuard.AuditRefusal);
         }
 
-        if (args.Scope == AuditScope.UserGroup && !string.IsNullOrWhiteSpace(args.UserGroupAlias))
+        // One read of the user groups for this call: it resolves the group asked about, lists every group
+        // for the create-filter sweep, and names the groups in the findings. Never kept between calls — the
+        // tool is a singleton, so anything it held would outlive a renamed or added group.
+        var groups = await UserGroupDirectory.LoadAsync(userGroupService, cancellationToken);
+
+        if (args.Scope == AuditScope.UserGroup && !string.IsNullOrWhiteSpace(args.UserGroup))
         {
-            var match = await _userGroupNames.ResolveAsync(args.UserGroupAlias);
+            var match = groups.Resolve(args.UserGroup);
             if (match.Alias is null)
             {
                 return new AccessError(match.Error!);
             }
 
-            args = args with { UserGroupAlias = match.Alias };
+            args = args with { UserGroup = match.Alias };
         }
 
         // The presenter needs a TREE so finding node names resolve correctly. The document-type filter is
@@ -144,9 +161,13 @@ public sealed class AuditPermissionsTool(
             ? PermissionDomain.Library
             : PermissionDomain.Content;
 
+        // The names of the nodes the loaders read anyway, so naming them in the findings needs no lookup.
+        // Local to this call, like everything else here.
+        var knownNames = new List<(Guid Key, string Name)>();
+
         var report = IsCreateFilter(args.Domain)
-            ? await AnalyzeCreateFilterAsync(args, cancellationToken)
-            : await AnalyzeNodePermissionsAsync(args, cancellationToken);
+            ? await AnalyzeCreateFilterAsync(args, groups, knownNames, cancellationToken)
+            : await AnalyzeNodePermissionsAsync(args, groups, knownNames, cancellationToken);
 
         if (report.Error is not null)
         {
@@ -154,7 +175,9 @@ public sealed class AuditPermissionsTool(
         }
 
         var filtered = ApplyFilters(report.Report!, args.SeverityMin);
-        return await presenter.For(tree).ToFriendlyAuditAsync(filtered, cancellationToken);
+        var presenter = presenters.Create(tree, groups);
+        presenter.RememberNames(knownNames);
+        return await presenter.ToFriendlyAuditAsync(filtered, cancellationToken);
     }
 
     /// <summary>
@@ -168,13 +191,17 @@ public sealed class AuditPermissionsTool(
 
     /// <summary>Loads and analyzes a node-permission domain (content or Library).</summary>
     /// <param name="args">The tool arguments.</param>
+    /// <param name="groups">This call's user groups, whose entries are all read for a whole-configuration audit.</param>
+    /// <param name="knownNames">Collects the names of the nodes read along the way, for the presenter.</param>
     /// <param name="cancellationToken">Token to support cancellation.</param>
     /// <returns>The raw report, or an error describing a missing argument.</returns>
     private async Task<(AuditReport? Report, AccessError? Error)> AnalyzeNodePermissionsAsync(
         AuditPermissionsArgs args,
+        UserGroupDirectory groups,
+        ICollection<(Guid Key, string Name)> knownNames,
         CancellationToken cancellationToken)
     {
-        var entriesResult = await LoadEntriesAsync(args, cancellationToken);
+        var entriesResult = await LoadEntriesAsync(args, groups, knownNames, cancellationToken);
         if (entriesResult.Error is not null)
         {
             return (null, entriesResult.Error);
@@ -227,25 +254,30 @@ public sealed class AuditPermissionsTool(
     /// required argument for that scope is missing.
     /// </summary>
     /// <param name="args">The tool arguments.</param>
+    /// <param name="groups">This call's user groups, whose entries are all read for a whole-configuration audit.</param>
+    /// <param name="knownNames">Collects the names of the nodes read along the way, for the presenter.</param>
     /// <param name="cancellationToken">Token to support cancellation.</param>
     /// <returns>The loaded entries, or an <see cref="AccessError"/> describing the missing argument.</returns>
     private async Task<(IReadOnlyList<AdvancedPermissionEntry>? Entries, AccessError? Error)> LoadEntriesAsync(
         AuditPermissionsArgs args,
+        UserGroupDirectory groups,
+        ICollection<(Guid Key, string Name)> knownNames,
         CancellationToken cancellationToken)
     {
-        var source = args.Domain == AuditDomain.Library
+        var library = args.Domain == AuditDomain.Library;
+        var source = library
             ? elementRepository
             : (INodePermissionRepository)repository;
 
         switch (args.Scope)
         {
             case AuditScope.UserGroup:
-                if (string.IsNullOrWhiteSpace(args.UserGroupAlias))
+                if (string.IsNullOrWhiteSpace(args.UserGroup))
                 {
-                    return (null, new AccessError("A userGroupAlias is required when auditing a single user group — or set scope to 'all' to audit the whole configuration."));
+                    return (null, new AccessError("A userGroup is required when auditing a single user group — or set scope to 'all' to audit the whole configuration."));
                 }
 
-                return (await source.GetByRoleAsync(args.UserGroupAlias, cancellationToken), null);
+                return (await source.GetByRoleAsync(args.UserGroup, cancellationToken), null);
 
             case AuditScope.Subtree:
                 if (args.NodeKey is null)
@@ -253,14 +285,23 @@ public sealed class AuditPermissionsTool(
                     return (null, new AccessError("A nodeKey is required when auditing a subtree."));
                 }
 
-                var subtreeKeys = args.Domain == AuditDomain.Library
-                    ? GatherLibrarySubtreeKeys(args.NodeKey.Value)
-                    : GatherSubtreeKeys(args.NodeKey.Value);
+                var subtreeKeys = library
+                    ? GatherLibrarySubtreeKeys(args.NodeKey.Value, knownNames)
+                    : GatherSubtreeKeys(args.NodeKey.Value, knownNames);
                 return (await source.GetByNodesAsync(subtreeKeys, cancellationToken), null);
 
             case AuditScope.All:
-                var allKeys = args.Domain == AuditDomain.Library ? GatherAllLibraryKeys() : GatherAllKeys();
-                return (await source.GetByNodesAsync(allKeys, cancellationToken), null);
+                // Every group's entries, then only those on a node that still exists (or on the Default
+                // permissions row). The cost follows the configuration, not the size of the site.
+                var stored = new List<AdvancedPermissionEntry>();
+                foreach (var alias in groups.AliasesWithEveryone)
+                {
+                    stored.AddRange(await source.GetByRoleAsync(alias, cancellationToken));
+                }
+
+                var existing = FindExistingNodes(
+                    stored.Select(e => e.NodeKey), library ? LibraryObjectTypes : ContentObjectTypes, knownNames);
+                return (stored.Where(e => IsKept(e.NodeKey, existing)).ToList(), null);
 
             default:
                 return (null, new AccessError("Unknown audit scope."));
@@ -285,10 +326,14 @@ public sealed class AuditPermissionsTool(
     /// </para>
     /// </remarks>
     /// <param name="args">The tool arguments.</param>
+    /// <param name="groups">This call's user groups, whose entries are all read for a whole-configuration sweep.</param>
+    /// <param name="knownNames">Collects the names of the nodes read along the way, for the presenter.</param>
     /// <param name="cancellationToken">Token to support cancellation.</param>
     /// <returns>The merged raw report, or an error describing an unusable scope or missing argument.</returns>
     private async Task<(AuditReport? Report, AccessError? Error)> AnalyzeCreateFilterAsync(
         AuditPermissionsArgs args,
+        UserGroupDirectory groups,
+        ICollection<(Guid Key, string Name)> knownNames,
         CancellationToken cancellationToken)
     {
         var verb = args.Domain == AuditDomain.LibraryElementTypes
@@ -303,9 +348,9 @@ public sealed class AuditPermissionsTool(
                 "Library element-type permissions are set once for the whole Library, not per node, so there is no subtree to audit. Use scope 'user-group' or 'all' instead."));
         }
 
-        if (args.Scope == AuditScope.UserGroup && string.IsNullOrWhiteSpace(args.UserGroupAlias))
+        if (args.Scope == AuditScope.UserGroup && string.IsNullOrWhiteSpace(args.UserGroup))
         {
-            return (null, new AccessError("A userGroupAlias is required when auditing a single user group — or set scope to 'all' to audit the whole configuration."));
+            return (null, new AccessError("A userGroup is required when auditing a single user group — or set scope to 'all' to audit the whole configuration."));
         }
 
         if (args.Scope == AuditScope.Subtree && args.NodeKey is null)
@@ -314,25 +359,25 @@ public sealed class AuditPermissionsTool(
         }
 
         var stored = args.Scope == AuditScope.UserGroup
-            ? await docTypeRepository.GetByRoleAsync(args.UserGroupAlias!, cancellationToken)
-            : await LoadCreateFilterEntriesForEveryRoleAsync(cancellationToken);
+            ? await docTypeRepository.GetByRoleAsync(args.UserGroup!, cancellationToken)
+            : await LoadCreateFilterEntriesForEveryRoleAsync(groups, cancellationToken);
 
         IEnumerable<DocTypePermissionEntry> relevant =
-            stored.Where(e => string.Equals(e.Verb, verb, StringComparison.Ordinal));
+            stored.Where(e => string.Equals(e.Verb, verb, StringComparison.Ordinal)).ToList();
 
         if (args.Scope == AuditScope.Subtree)
         {
-            var subtreeKeys = GatherSubtreeKeys(args.NodeKey!.Value).ToHashSet();
+            var subtreeKeys = GatherSubtreeKeys(args.NodeKey!.Value, knownNames).ToHashSet();
             relevant = relevant.Where(e => subtreeKeys.Contains(e.NodeKey));
         }
         else if (args.Scope == AuditScope.All && args.Domain == AuditDomain.DocumentTypes)
         {
-            // The same node set as the content sweep: the store has no by-node read, so every group's
+            // The same node set as the content audit: the store has no by-node read, so every group's
             // entries are read and those left behind on deleted nodes dropped here. They no longer decide
             // anything, and a finding on one points at a node nobody can find. The Library element-type
             // filter is section-wide (its entries sit at the virtual root), so it has no nodes to drop.
-            var liveKeys = GatherAllKeys().ToHashSet();
-            relevant = relevant.Where(e => liveKeys.Contains(e.NodeKey));
+            var existing = FindExistingNodes(relevant.Select(e => e.NodeKey), ContentObjectTypes, knownNames);
+            relevant = relevant.Where(e => IsKept(e.NodeKey, existing));
         }
 
         var findings = new List<AuditFinding>();
@@ -368,14 +413,16 @@ public sealed class AuditPermissionsTool(
     /// mode, so this enumerates the groups instead. Each entry belongs to exactly one group, so the union
     /// needs no de-duplication, and the call count is bounded by the number of user groups.
     /// </remarks>
+    /// <param name="groups">This call's user groups; All Users and every group are read in turn.</param>
     /// <param name="cancellationToken">Token to support cancellation.</param>
     /// <returns>Every stored create-filter entry, across all groups, nodes and content types.</returns>
     private async Task<IReadOnlyList<DocTypePermissionEntry>> LoadCreateFilterEntriesForEveryRoleAsync(
+        UserGroupDirectory groups,
         CancellationToken cancellationToken)
     {
         var all = new List<DocTypePermissionEntry>();
 
-        foreach (var alias in await GetRoleAliasesAsync())
+        foreach (var alias in groups.AliasesWithEveryone)
         {
             all.AddRange(await docTypeRepository.GetByRoleAsync(alias, cancellationToken));
         }
@@ -384,71 +431,83 @@ public sealed class AuditPermissionsTool(
     }
 
     /// <summary>
-    /// Enumerates all assignable role aliases: the virtual everyone role first, followed by every Umbraco
-    /// user group alias.
+    /// Which of the given nodes still exist, read in batches of <see cref="LookupChunkSize"/> keys. The
+    /// virtual root is not a node and is never looked up; the caller keeps its entries regardless.
     /// </summary>
-    /// <returns>The ordered list of role aliases.</returns>
-    private async Task<IReadOnlyList<string>> GetRoleAliasesAsync()
+    /// <remarks>
+    /// <para>
+    /// This keeps exactly the node set the old whole-site sweep kept. That sweep read Umbraco's
+    /// "descendants of root", which includes the recycle bin by default, so a <b>trashed</b> node counts as
+    /// existing here too, and a key lookup finds trashed nodes just as it finds live ones. Only a node that
+    /// is gone altogether, or is not of the domain's object types, is dropped.
+    /// </para>
+    /// <para>
+    /// An empty key list is never sent: the entity service reads an empty list as "every entity of the type".
+    /// </para>
+    /// </remarks>
+    /// <param name="nodeKeys">The node keys the entries sit on; repeats and the virtual root are fine.</param>
+    /// <param name="objectTypes">The domain's object types, read through the multi-type overload.</param>
+    /// <param name="knownNames">Collects the names of the nodes found, for the presenter.</param>
+    /// <returns>The keys of the nodes that exist.</returns>
+    private HashSet<Guid> FindExistingNodes(
+        IEnumerable<Guid> nodeKeys,
+        UmbracoObjectTypes[] objectTypes,
+        ICollection<(Guid Key, string Name)> knownNames)
     {
-        var aliases = new List<string> { AdvancedPermissionsConstants.EveryoneRoleAlias };
+        var distinct = nodeKeys
+            .Where(k => k != AdvancedPermissionsConstants.VirtualRootNodeKey)
+            .Distinct()
+            .ToArray();
 
-        var skip = 0;
-        while (true)
+        var existing = new HashSet<Guid>();
+        foreach (var chunk in distinct.Chunk(LookupChunkSize))
         {
-            var page = await userGroupService.GetAllAsync(skip, RolePageSize);
-            foreach (var group in page.Items)
+            foreach (var entity in entityService.GetAll(objectTypes, chunk))
             {
-                aliases.Add(group.Alias);
-            }
-
-            skip += RolePageSize;
-            if (skip >= page.Total)
-            {
-                break;
+                existing.Add(entity.Key);
+                knownNames.Add((entity.Key, entity.Name ?? string.Empty));
             }
         }
 
-        return aliases;
+        return existing;
     }
 
+    /// <summary>Whether a whole-configuration audit keeps an entry on the given node.</summary>
+    /// <param name="nodeKey">The entry's node.</param>
+    /// <param name="existing">The nodes that exist, from <see cref="FindExistingNodes"/>.</param>
+    /// <returns><see langword="true"/> for the Default permissions row and for a node that exists.</returns>
+    private static bool IsKept(Guid nodeKey, HashSet<Guid> existing) =>
+        nodeKey == AdvancedPermissionsConstants.VirtualRootNodeKey || existing.Contains(nodeKey);
+
     /// <summary>
-    /// Gathers a Library node plus every descendant item and folder key, so a Library subtree audit
+    /// Gathers a Library node plus every item and folder under it, at any depth, so a Library subtree audit
     /// covers the whole branch.
     /// </summary>
+    /// <remarks>
+    /// A node is under the root when the root's id is one of the segments of the node's own materialised
+    /// path, which the sweep returns with every node. Whole segments are compared, so a node with id
+    /// <c>100</c> is never taken for one under node <c>10</c>. This used to rebuild every node's
+    /// root-to-node path (two to three queries per node in the Library); the answer is the same.
+    /// </remarks>
     /// <param name="nodeKey">The root of the Library subtree to audit.</param>
-    /// <returns>The node key followed by all descendant Library keys.</returns>
-    private IReadOnlyList<Guid> GatherLibrarySubtreeKeys(Guid nodeKey)
+    /// <param name="knownNames">Collects the names of the nodes read, for the presenter.</param>
+    /// <returns>The node key followed by every Library key under it.</returns>
+    private IReadOnlyList<Guid> GatherLibrarySubtreeKeys(Guid nodeKey, ICollection<(Guid Key, string Name)> knownNames)
     {
         var keys = new List<Guid> { nodeKey };
-        keys.AddRange(EnumerateLibraryDescendantKeys(nodeKey));
-        return keys;
-    }
 
-    /// <summary>
-    /// Gathers every live Library key (items and folders) plus the virtual-root sentinel carrying the
-    /// Library's default entries. Best-effort in the same way the content sweep is: entries left on
-    /// nodes that no longer exist cannot be included.
-    /// </summary>
-    /// <returns>All live Library keys plus the virtual-root sentinel.</returns>
-    private IReadOnlyList<Guid> GatherAllLibraryKeys()
-    {
-        var keys = new List<Guid> { AdvancedPermissionsConstants.VirtualRootNodeKey };
-        keys.AddRange(EnumerateLibraryDescendantKeys(null));
-        return keys;
-    }
+        // One lookup for the root's id, through the multi-type overload since it may be an item or a folder.
+        // A key that is not in the Library has no id, so nothing is under it, as before.
+        if (entityService.GetAllPaths(LibraryObjectTypes, nodeKey).FirstOrDefault() is not { } root)
+        {
+            return keys;
+        }
 
-    /// <summary>
-    /// Enumerates Library descendant keys across both Library object types, paging until exhausted.
-    /// </summary>
-    /// <param name="nodeKey">
-    /// The node whose descendants to enumerate, or <see langword="null"/> to sweep the whole Library.
-    /// </param>
-    /// <returns>The descendant Library keys.</returns>
-    private IEnumerable<Guid> EnumerateLibraryDescendantKeys(Guid? nodeKey)
-    {
+        var rootSegment = root.Id.ToString(CultureInfo.InvariantCulture);
+
         // Items and folders are separate object types, so both are swept. A folder key is meaningful in
         // its own right here: folders carry permission entries just as items do.
-        foreach (var objectType in new[] { UmbracoObjectTypes.Element, UmbracoObjectTypes.ElementContainer })
+        foreach (var objectType in LibraryObjectTypes)
         {
             var pageIndex = 0L;
             long total;
@@ -458,19 +517,18 @@ public sealed class AuditPermissionsTool(
                     .GetPagedDescendants(objectType, pageIndex, PageSize, out total)
                     .ToList();
 
-                foreach (var entity in page)
+                foreach (var entity in page.Where(e => (e.Path ?? string.Empty).Split(',').Contains(rootSegment)))
                 {
-                    // When scoped to a subtree, keep only nodes whose resolved path contains the root.
-                    if (nodeKey is null || treeResolver.GetPathFromRoot(entity.Key).Contains(nodeKey.Value))
-                    {
-                        yield return entity.Key;
-                    }
+                    keys.Add(entity.Key);
+                    knownNames.Add((entity.Key, entity.Name ?? string.Empty));
                 }
 
                 pageIndex++;
             }
             while (pageIndex * PageSize < total);
         }
+
+        return keys;
     }
 
     /// <summary>
@@ -478,47 +536,28 @@ public sealed class AuditPermissionsTool(
     /// whole branch rooted at the node.
     /// </summary>
     /// <param name="nodeKey">The root of the subtree to audit.</param>
+    /// <param name="knownNames">Collects the names of the nodes read, for the presenter.</param>
     /// <returns>The node key followed by all descendant document keys.</returns>
-    private IReadOnlyList<Guid> GatherSubtreeKeys(Guid nodeKey)
+    private IReadOnlyList<Guid> GatherSubtreeKeys(Guid nodeKey, ICollection<(Guid Key, string Name)> knownNames)
     {
         var keys = new List<Guid> { nodeKey };
-        keys.AddRange(EnumerateDescendantKeys(nodeKey));
-        return keys;
-    }
-
-    /// <summary>
-    /// Gathers every live document node key (the descendants of the tree root) plus the virtual-root
-    /// sentinel that carries root-level default entries. This is the best-effort key set for the
-    /// whole-configuration audit; entries on nodes that no longer exist cannot be included.
-    /// </summary>
-    /// <returns>All live document keys plus the virtual-root sentinel.</returns>
-    private IReadOnlyList<Guid> GatherAllKeys()
-    {
-        var keys = new List<Guid> { AdvancedPermissionsConstants.VirtualRootNodeKey };
-
-        var pageIndex = 0L;
-        long total;
-        do
+        foreach (var entity in EnumerateDescendants(nodeKey))
         {
-            var page = entityService
-                .GetPagedDescendants(UmbracoObjectTypes.Document, pageIndex, PageSize, out total)
-                .ToList();
-            keys.AddRange(page.Select(e => e.Key));
-            pageIndex++;
+            keys.Add(entity.Key);
+            knownNames.Add((entity.Key, entity.Name ?? string.Empty));
         }
-        while (pageIndex * PageSize < total);
 
         return keys;
     }
 
     /// <summary>
-    /// Enumerates all descendant document node keys of the given node, paging through the entity service
+    /// Enumerates all descendant document nodes of the given node, paging through the entity service
     /// until every descendant has been collected. The node is resolved to its integer id first so the
     /// unambiguous id-based descendants overload can be used.
     /// </summary>
     /// <param name="nodeKey">The node whose descendants to enumerate.</param>
-    /// <returns>The descendant document keys.</returns>
-    private IEnumerable<Guid> EnumerateDescendantKeys(Guid nodeKey)
+    /// <returns>The descendant documents.</returns>
+    private IEnumerable<IEntitySlim> EnumerateDescendants(Guid nodeKey)
     {
         var idAttempt = entityService.GetId(nodeKey, UmbracoObjectTypes.Document);
         if (!idAttempt.Success)
@@ -526,16 +565,16 @@ public sealed class AuditPermissionsTool(
             return [];
         }
 
-        return EnumerateDescendantKeys(idAttempt.Result);
+        return EnumerateDescendants(idAttempt.Result);
     }
 
     /// <summary>
-    /// Enumerates all descendant document node keys of the node with the given integer id, paging through
+    /// Enumerates all descendant document nodes of the node with the given integer id, paging through
     /// the entity service until every descendant has been collected.
     /// </summary>
     /// <param name="nodeId">The integer id of the node whose descendants to enumerate.</param>
-    /// <returns>The descendant document keys.</returns>
-    private IEnumerable<Guid> EnumerateDescendantKeys(int nodeId)
+    /// <returns>The descendant documents.</returns>
+    private IEnumerable<IEntitySlim> EnumerateDescendants(int nodeId)
     {
         var pageIndex = 0L;
         long total;
@@ -547,7 +586,7 @@ public sealed class AuditPermissionsTool(
 
             foreach (var entity in page)
             {
-                yield return entity.Key;
+                yield return entity;
             }
 
             pageIndex++;

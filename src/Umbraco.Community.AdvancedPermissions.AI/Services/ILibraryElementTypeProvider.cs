@@ -13,7 +13,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// silently change which types the copilot reports on. Naming it also makes it substitutable in tests
 /// without mocking the whole content-type service.
 /// </remarks>
-public interface ILibraryElementTypeProvider
+internal interface ILibraryElementTypeProvider
 {
     /// <summary>
     /// Gets every element type that is creatable in the Library, ordered by display name so answers are

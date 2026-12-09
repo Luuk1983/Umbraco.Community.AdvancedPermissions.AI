@@ -1,10 +1,10 @@
 using Umbraco.Community.AdvancedPermissions.AI.Models;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 
 /// <summary>Analyzes stored permission entries for misconfigurations and risks.</summary>
-public interface IPermissionAuditAnalyzer
+internal interface IPermissionAuditAnalyzer
 {
     /// <summary>Inspects the supplied entries and returns an ordered set of findings.</summary>
     /// <param name="entries">The stored permission entries to analyze.</param>
@@ -24,7 +24,7 @@ public interface IPermissionAuditAnalyzer
     /// set to both yields a false positive in one direction and misses the real risk in the other.
     /// </description></item>
     /// </list>
-    /// Defaults to <see cref="AuditDomain.Content"/>, preserving the pre-v18 behaviour for existing callers.
+    /// Required, with no default: a forgotten argument would silently apply the content tree's rules.
     /// </param>
     /// <remarks>
     /// For the create-filter domains the caller must pass entries for a <b>single content type</b> at a
@@ -35,5 +35,5 @@ public interface IPermissionAuditAnalyzer
     /// <returns>A report containing all findings, most-severe first.</returns>
     AuditReport Analyze(
         IReadOnlyList<AdvancedPermissionEntry> entries,
-        AuditDomain domain = AuditDomain.Content);
+        AuditDomain domain);
 }

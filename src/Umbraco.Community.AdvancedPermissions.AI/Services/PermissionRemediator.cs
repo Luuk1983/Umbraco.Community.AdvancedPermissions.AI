@@ -1,7 +1,7 @@
 using Umbraco.Community.AdvancedPermissions.AI.Models;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
-using Umbraco.Community.AdvancedPermissions.Core.Interfaces;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Interfaces;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 
@@ -50,7 +50,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// entry set and return a "confirmed" fix that does nothing, so the choice is driven by the caller's
 /// explicit domain rather than inferred from the verb.
 /// </param>
-public sealed class PermissionRemediator(
+internal sealed class PermissionRemediator(
     IPermissionResolver resolver,
     IAdvancedPermissionRepository repository,
     IElementPermissionRepository elementRepository)
@@ -72,7 +72,7 @@ public sealed class PermissionRemediator(
         IReadOnlyList<string> roleAliases,
         string verb,
         PermissionState defaultState,
-        PermissionDomain domain = PermissionDomain.Content,
+        PermissionDomain domain,
         CancellationToken cancellationToken = default)
     {
         if (roleAliases.Count == 0 || pathFromRoot.Count == 0)

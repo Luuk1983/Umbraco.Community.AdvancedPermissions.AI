@@ -6,9 +6,9 @@ using Umbraco.Cms.Core.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Models;
 using Umbraco.Community.AdvancedPermissions.AI.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Tools;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
-using Umbraco.Community.AdvancedPermissions.Core.Interfaces;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Interfaces;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 
@@ -52,9 +52,6 @@ public sealed class AuditPermissionsDomainTests
     /// <summary>The mocked content-type service backing the real presenter.</summary>
     private readonly IContentTypeService _contentTypeService = Substitute.For<IContentTypeService>();
 
-    /// <summary>The mocked Library tree reader.</summary>
-    private readonly IElementTreeResolver _treeResolver = Substitute.For<IElementTreeResolver>();
-
     /// <summary>The mocked start-node reach resolver; nobody is blocked unless a test says so.</summary>
     private readonly IStartNodeReachResolver _reach = Substitute.For<IStartNodeReachResolver>();
 
@@ -80,9 +77,8 @@ public sealed class AuditPermissionsDomainTests
             _elementRepository,
             _docTypeRepository,
             _analyzer,
-            new PermissionPresenter(_userGroupService, _entityService, _contentTypeService),
+            new PermissionPresenterFactory(_entityService, _contentTypeService),
             _entityService,
-            _treeResolver,
             _userGroupService,
             TestGuards.AllowAll(),
             _reach);
@@ -252,10 +248,9 @@ public sealed class AuditPermissionsDomainTests
         var result = await RunAsync(new AuditPermissionsArgs(
             AuditScope.UserGroup, Domain: AuditDomain.LibraryElementTypes));
 
-        Assert.Contains(
-            "userGroupAlias",
-            Assert.IsType<AccessError>(result).Error,
-            StringComparison.OrdinalIgnoreCase);
+        var error = Assert.IsType<AccessError>(result).Error;
+        Assert.Contains("userGroup", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("userGroupAlias", error, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>A Library entry for the Editors group at a Library node.</summary>

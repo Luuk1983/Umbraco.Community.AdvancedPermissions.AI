@@ -25,7 +25,7 @@ public enum AuditSeverity
 /// attaches it after analysis, since the analyzer reasons per content type. <see langword="null"/> for the
 /// node-permission domains, which have no content type.
 /// </param>
-public sealed record AuditFinding(
+internal sealed record AuditFinding(
     string RuleId,
     AuditSeverity Severity,
     string Message,
@@ -37,7 +37,7 @@ public sealed record AuditFinding(
 /// <summary>The complete result of an audit run.</summary>
 /// <param name="Findings">All findings, ordered most-severe first.</param>
 /// <param name="EntriesAnalyzed">How many stored entries were inspected.</param>
-public sealed record AuditReport(
+internal sealed record AuditReport(
     IReadOnlyList<AuditFinding> Findings,
     int EntriesAnalyzed);
 

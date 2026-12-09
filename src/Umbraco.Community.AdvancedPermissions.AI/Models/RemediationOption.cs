@@ -1,4 +1,4 @@
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 
@@ -7,7 +7,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 /// least-privileged-first order. Used both to rank options and to drive the presenter's
 /// plain-language wording.
 /// </summary>
-public enum RemediationActionKind
+internal enum RemediationActionKind
 {
     /// <summary>
     /// Remove the contributing explicit Deny entry (or entries) on the node so the verb is no longer
@@ -68,7 +68,7 @@ public enum RemediationActionKind
 /// it; this names that grant so the explanation can say <i>why</i> the change works rather than merely
 /// asserting that it does. <see langword="null"/> for additions, where the added entry is itself the grant.
 /// </param>
-public sealed record RemediationOption(
+internal sealed record RemediationOption(
     RemediationActionKind Kind,
     string RoleAlias,
     string Verb,

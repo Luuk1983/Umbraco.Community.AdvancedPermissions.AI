@@ -14,7 +14,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// to the base package's endpoint is what makes the copilot's list match the editor's screen.
 /// </remarks>
 /// <param name="contentTypeService">The Umbraco content-type service used to enumerate content types.</param>
-public sealed class LibraryElementTypeProvider(IContentTypeService contentTypeService) : ILibraryElementTypeProvider
+internal sealed class LibraryElementTypeProvider(IContentTypeService contentTypeService) : ILibraryElementTypeProvider
 {
     /// <inheritdoc />
     public IReadOnlyList<IContentType> GetLibraryElementTypes() =>

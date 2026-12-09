@@ -5,8 +5,9 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Knowledge;
 
 /// <summary>
 /// The conceptual reference for how this package's permissions work: the storage model, the resolution
-/// order, what each scope reaches, what Priority Override actually is, how Insert Options differ, start
-/// nodes, and the backoffice navigation for changing a permission by hand. It is the content of the
+/// order, what each scope reaches, the Default permissions row (and the top of the tree and the recycle bins
+/// it decides), what Priority Override actually is, how Insert Options differ, start nodes, and the backoffice
+/// navigation for changing a permission by hand. It is the content of the
 /// "Permission concepts" item of <see cref="AdvancedPermissionsKnowledgeSet"/>.
 /// </summary>
 /// <remarks>
@@ -20,6 +21,13 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Knowledge;
 /// explains the model exactly as the in-product help does; it is never invented here. The permanent
 /// grounding keeps a pointer at this item, because the model still decides when to fetch it, and the
 /// failure being fixed was the model answering <i>confidently and wrongly</i> from its own assumptions.
+/// </para>
+/// <para>
+/// One section is not from the base package: "What Advanced Permissions does not control" names Umbraco 19's
+/// own user group settings (Document Blueprints, languages, "Allow editing shared content") with the labels
+/// taken verbatim from Umbraco's backoffice localization (<c>Umbraco.Web.UI.Client/src/assets/lang/en.ts</c>,
+/// release-19.0.0-rc3). It states the boundary only and never how those settings behave, which is
+/// Umbraco's to document and would go stale here.
 /// </para>
 /// </remarks>
 internal static class ConceptsReference
@@ -58,6 +66,17 @@ internal static class ConceptsReference
             "Every entry has a scope, and what it reaches matters more than its name. 'This node only' means " +
             "the node itself, not its children. 'This node and descendants' means the node and everything " +
             "beneath it. 'Descendants only' means the children but not the node itself.",
+        DefaultRow:
+            "The Default permissions row at the top of the editors is a virtual root that sets a baseline for the " +
+            "whole tree (the Library has its own): entries here apply everywhere unless a more specific entry " +
+            "overrides them. The row also covers the places that have no node to set an entry on: the top of the " +
+            "content tree and of the Library, and their recycle bins. Creating, moving, copying, publishing or " +
+            "sorting at the top level needs that permission on this row. Emptying a recycle bin or deleting from it " +
+            "permanently needs the Delete permission; restoring an item needs the Move permission, plus Read to look " +
+            "up where it came from. Start nodes are still checked first: the top of the tree and its recycle bin are " +
+            "open only to users whose combined start nodes include the root (for the Library, the whole Library), so " +
+            "a user whose start node is lower down is blocked there whatever this row says, and no permission entry " +
+            "can change that.",
         PriorityOverride:
             "A flag on a single entry, ticked deliberately in the Permissions Editor. It exists because a " +
             "user can belong to several user groups whose entries disagree and the normal order does not " +
@@ -108,7 +127,16 @@ internal static class ConceptsReference
             "Save. To block an action for everyone on a single node, for example protecting the homepage from " +
             "deletion, add one entry: All Users group, Deny, that permission, scope 'This Node Only'. " +
             "For which of the eight screens answers a particular question, and how they differ, read the " +
-            "'Permission editors and viewers' reference.");
+            "'Permission editors and viewers' reference.",
+        NotControlled:
+            "Some reasons a user cannot reach or edit something are not Advanced Permissions entries, so the " +
+            "Permissions Editor cannot fix them: they are Umbraco's own settings on the user group, in the Users " +
+            "section under 'Assign access'. Managing Document Blueprints (the 'Document Blueprints' tree in the " +
+            "Library section) is set with 'Select document blueprint start node' or 'Allow access to all document " +
+            "blueprints'. Which languages a user may edit is set under 'Languages' ('Allow access to all " +
+            "languages'), and editing content shared across languages with 'Allow editing shared content'. Name the " +
+            "setting and say that an administrator can change it on the user group; how a setting behaves is " +
+            "explained in Umbraco's own documentation.");
 
     /// <summary>
     /// Renders <see cref="Content"/> as the markdown the model reads: a title, then one heading per
@@ -123,10 +151,12 @@ internal static class ConceptsReference
         AppendSection(sb, "What an entry is made of", Content.EntryAnatomy);
         AppendSection(sb, "Precedence", Content.Precedence);
         AppendSection(sb, "Scopes", Content.Scopes);
+        AppendSection(sb, "The Default permissions row", Content.DefaultRow);
         AppendSection(sb, "Priority Override", Content.PriorityOverride);
         AppendSection(sb, "Insert Options", Content.InsertOptions);
         AppendSection(sb, "Start nodes", Content.StartNodes);
         AppendSection(sb, "How to change a permission", Content.HowToChange);
+        AppendSection(sb, "What Advanced Permissions does not control", Content.NotControlled);
         return sb.ToString();
     }
 

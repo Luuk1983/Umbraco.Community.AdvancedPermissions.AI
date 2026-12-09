@@ -20,14 +20,14 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 /// </para>
 /// <para>
 /// How it is threaded differs by service, on purpose. The nine-method
-/// <see cref="Services.IPermissionPresenter"/> is <i>bound</i> once via
-/// <see cref="Services.IPermissionPresenter.For(PermissionDomain)"/>, so no signature or call site has to
-/// carry it. The single-method remediator and analyzer simply take it as an argument, where an extra
-/// binding step would be ceremony. Both default to <see cref="Content"/>, so every v17 call site keeps
-/// working untouched.
+/// <see cref="Services.IPermissionPresenter"/> is <i>bound</i> once, when
+/// <see cref="Services.IPermissionPresenterFactory.Create"/> builds it for a tool call, so no presenter
+/// signature or call site has to carry it. The single-method remediator and analyzer simply take it as an
+/// argument, where an extra binding step would be ceremony; both default to <see cref="Content"/>, so every
+/// v17 call site keeps working untouched.
 /// </para>
 /// </remarks>
-public enum PermissionDomain
+internal enum PermissionDomain
 {
     /// <summary>
     /// The content tree: document nodes (<c>UmbracoObjectTypes.Document</c>), the

@@ -16,6 +16,11 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 /// <param name="EntryAnatomy">What a single entry is made of, answering "what are Allow and Deny entries?".</param>
 /// <param name="Precedence">The order in which competing entries are resolved.</param>
 /// <param name="Scopes">The three scopes and what each one actually reaches.</param>
+/// <param name="DefaultRow">
+/// The Default permissions row: a baseline for the whole tree, and the row that decides the places with no
+/// node to set an entry on — the top of the content tree and of the Library, and their recycle bins. Mirrors
+/// the base package's <c>concepts.md</c> "The Default permissions row" section.
+/// </param>
 /// <param name="PriorityOverride">What Priority Override is, and what it is not.</param>
 /// <param name="InsertOptions">How document-type creation differs from node permissions.</param>
 /// <param name="StartNodes">
@@ -24,12 +29,20 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 /// "Start nodes" section.
 /// </param>
 /// <param name="HowToChange">The backoffice navigation for changing a permission by hand.</param>
+/// <param name="NotControlled">
+/// The boundary of the package: Umbraco's own user group settings that decide access without any entry
+/// (Document Blueprints, languages, shared content), named with Umbraco's own labels so the copilot sends
+/// people there instead of to the Permissions Editor. Deliberately a boundary only: how those settings behave
+/// is Umbraco's to document, so it is not described here.
+/// </param>
 internal sealed record PermissionConcepts(
     string Model,
     string EntryAnatomy,
     string Precedence,
     string Scopes,
+    string DefaultRow,
     string PriorityOverride,
     string InsertOptions,
     string StartNodes,
-    string HowToChange);
+    string HowToChange,
+    string NotControlled);

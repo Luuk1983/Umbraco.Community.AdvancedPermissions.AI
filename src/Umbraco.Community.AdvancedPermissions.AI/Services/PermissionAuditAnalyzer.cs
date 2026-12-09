@@ -1,6 +1,6 @@
 using Umbraco.Community.AdvancedPermissions.AI.Models;
-using Umbraco.Community.AdvancedPermissions.Core.Constants;
-using Umbraco.Community.AdvancedPermissions.Core.Models;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
+using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 
@@ -10,7 +10,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// The exception is the "broad All Users entry" rule, which has to point in opposite directions for the
 /// two kinds of permission — see <see cref="AuditDomain"/>.
 /// </remarks>
-public sealed class PermissionAuditAnalyzer : IPermissionAuditAnalyzer
+internal sealed class PermissionAuditAnalyzer : IPermissionAuditAnalyzer
 {
     /// <summary>
     /// Whether a domain holds create-filter entries (which are allowed by default and only narrow) rather
@@ -46,7 +46,7 @@ public sealed class PermissionAuditAnalyzer : IPermissionAuditAnalyzer
     /// <inheritdoc />
     public AuditReport Analyze(
         IReadOnlyList<AdvancedPermissionEntry> entries,
-        AuditDomain domain = AuditDomain.Content)
+        AuditDomain domain)
     {
         var findings = new List<AuditFinding>();
         var isCreateFilter = IsCreateFilter(domain);
