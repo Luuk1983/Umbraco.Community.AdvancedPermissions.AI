@@ -6,6 +6,7 @@ using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Models;
 using Umbraco.Community.AdvancedPermissions.AI.Services;
+using Umbraco.Community.AdvancedPermissions.Services.StartNodes;
 
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 
@@ -216,7 +217,7 @@ public sealed class LibraryItemNameResolverTests
     {
         _lookupGuard.CanInspectOthers().Returns(false);
         var hidden = Entity(20, "Secret banner", "-1,20");
-        _reach.ForUserAsync(_asker, hidden.Key, PermissionDomain.Library)
+        _reach.ForUserAsync(_asker, "-1,20", PermissionDomain.Library)
             .Returns(new StartNodeReach(StartNodeReach.NotVisibleAccess, "Outside", [], "Fix"));
         SearchFinds(hidden);
 
@@ -238,7 +239,7 @@ public sealed class LibraryItemNameResolverTests
     {
         _lookupGuard.CanInspectOthers().Returns(false);
         var browseOnly = Entity(20, "Campaigns", "-1,20", LibraryNodeKind.Folder);
-        _reach.ForUserAsync(_asker, browseOnly.Key, PermissionDomain.Library)
+        _reach.ForUserAsync(_asker, "-1,20", PermissionDomain.Library)
             .Returns(new StartNodeReach(StartNodeReach.PathOnlyAccess, "Above", [], "Fix"));
         SearchFinds(browseOnly);
 
@@ -255,11 +256,40 @@ public sealed class LibraryItemNameResolverTests
         _lookupGuard.CanInspectOthers().Returns(false);
         var visible = Entity(20, "Logo", "-1,10,20");
         var hidden = Entity(21, "Logo", "-1,21");
-        _reach.ForUserAsync(_asker, hidden.Key, PermissionDomain.Library)
+        _reach.ForUserAsync(_asker, "-1,21", PermissionDomain.Library)
             .Returns(new StartNodeReach(StartNodeReach.NotVisibleAccess, "Outside", [], "Fix"));
         SearchFinds(visible, hidden);
 
         Assert.Equal(visible.Key, (await CreateResolver().ResolveAsync("Logo")).NodeKey);
+    }
+
+    /// <summary>
+    /// The search result already carries each node's path, so a restricted asker's start nodes are checked
+    /// against it: no node is fetched again just to read the path it came with.
+    /// </summary>
+    [Fact]
+    public async Task NameLookup_UsesSearchResultPaths()
+    {
+        _lookupGuard.CanInspectOthers().Returns(false);
+        var first = Entity(20, "Logo", "-1,10,20");
+        var second = Entity(21, "Logo dark", "-1,10,21");
+        var third = Entity(22, "Logo light", "-1,10,11,22");
+        SearchFinds(first, second, third);
+
+        var startNodes = Substitute.For<IStartNodeAccessService>();
+        var scope = new StartNodeScope(StartNodeTree.Library, StartNodeSubjectState.Restricted, [10], ["-1,10"]);
+        startNodes.GetScopeForUserAsync(_asker, StartNodeTree.Library).Returns(scope);
+        startNodes.Classify(scope, Arg.Any<string>()).Returns(StartNodeAccess.Accessible);
+
+        var resolver = new LibraryItemNameResolver(
+            _search, _entityService, _treeResolver, _lookupGuard, new StartNodeReachResolver(startNodes, _entityService), _securityAccessor);
+
+        Assert.Equal(first.Key, (await resolver.ResolveAsync("Logo")).NodeKey);
+        Assert.DoesNotContain(
+            _entityService.ReceivedCalls(),
+            c => c.GetMethodInfo().Name is nameof(IEntityService.Get) or nameof(IEntityService.GetAllPaths));
+        startNodes.Received(1).Classify(scope, "-1,10,20");
+        startNodes.Received(1).Classify(scope, "-1,10,11,22");
     }
 
     /// <summary>

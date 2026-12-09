@@ -22,7 +22,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// knowledge across two components for no gain.
 /// </para>
 /// </remarks>
-public interface IElementTreeResolver
+internal interface IElementTreeResolver
 {
     /// <summary>
     /// Resolves the ordered list of node keys from the Library root down to (and including) the given

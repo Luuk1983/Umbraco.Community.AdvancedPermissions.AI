@@ -60,6 +60,12 @@ public sealed class ExplainAccessToolTests
     /// <summary>The mocked lookup guard; allows inspecting others unless a test says otherwise.</summary>
     private readonly IPermissionLookupGuard _lookupGuard = Substitute.For<IPermissionLookupGuard>();
 
+    /// <summary>The mocked content node name lookup; only the by-name tests configure it.</summary>
+    private readonly IContentNodeNameResolver _nodeNames = Substitute.For<IContentNodeNameResolver>();
+
+    /// <summary>The mocked user name lookup; only the by-name tests configure it.</summary>
+    private readonly IUserNameResolver _userNames = Substitute.For<IUserNameResolver>();
+
     /// <summary>Builds the tests around a single editors group exposed by the user group service.</summary>
     public ExplainAccessToolTests()
     {
@@ -70,8 +76,8 @@ public sealed class ExplainAccessToolTests
         _lookupGuard.CanInspectOthers().Returns(true);
     }
 
-    /// <summary>The presenter under test, wired over the mocked services.</summary>
-    private IPermissionPresenter Presenter => new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+    /// <summary>The real presenter factory, wired over the mocked services; the tool builds one presenter per call.</summary>
+    private IPermissionPresenterFactory Presenters => new PermissionPresenterFactory(_entityService, _contentTypeService);
 
     /// <summary>
     /// The REAL remediation service over the mocked repository and the real pure resolver. The tool wraps
@@ -86,7 +92,7 @@ public sealed class ExplainAccessToolTests
         new(
             _permissions,
             _pathResolver,
-            Presenter,
+            Presenters,
             _userGroupService,
             _securityAccessor,
             _docTypePermissions,
@@ -95,7 +101,9 @@ public sealed class ExplainAccessToolTests
             Remediation,
             _userService,
             _lookupGuard,
-            TestGuards.NeverBlocked());
+            TestGuards.NeverBlocked(),
+            _nodeNames,
+            _userNames);
 
     /// <summary>Builds a mocked user group exposing the given alias and display name.</summary>
     /// <param name="alias">The alias the group should report.</param>
@@ -253,7 +261,7 @@ public sealed class ExplainAccessToolTests
             .Returns(Perm(verb, isAllowed: false, "editors", nodeKey));
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Verb: verb), CancellationToken.None);
+            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Permission: verb), CancellationToken.None);
 
         var verdict = Assert.IsType<AccessVerdict>(result);
         Assert.Equal("Publish", verdict.Permission);
@@ -352,7 +360,7 @@ public sealed class ExplainAccessToolTests
             .Returns(new Dictionary<string, EffectivePermission> { [verb] = Perm(verb, isAllowed: false, roleAlias, nodeKey) });
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroupAlias: roleAlias, Verb: verb), CancellationToken.None);
+            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroup: roleAlias, Permission: verb), CancellationToken.None);
 
         var verdict = Assert.IsType<AccessVerdict>(result);
         Assert.Equal("Publish", verdict.Permission);
@@ -380,7 +388,7 @@ public sealed class ExplainAccessToolTests
             });
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroupAlias: roleAlias), CancellationToken.None);
+            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroup: roleAlias), CancellationToken.None);
 
         var explanation = Assert.IsType<AccessExplanation>(result);
         Assert.Equal("News", explanation.Node);
@@ -435,7 +443,7 @@ public sealed class ExplainAccessToolTests
             .Returns(new Dictionary<string, EffectivePermission> { [verb] = Perm(verb, isAllowed: false, AdvancedPermissionsConstants.EveryoneRoleAlias, nodeKey) });
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.AllUserGroups, nodeKey, Verb: verb), CancellationToken.None);
+            new ExplainAccessArgs(ExplainSubject.AllUserGroups, nodeKey, Permission: verb), CancellationToken.None);
 
         var roster = Assert.IsType<AccessRoster>(result);
         Assert.Equal("Publish", roster.Permission);
@@ -474,7 +482,7 @@ public sealed class ExplainAccessToolTests
             .Returns(Perm(AdvancedPermissionsConstants.VerbDelete, isAllowed: true, "admins", nodeKey));
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: Guid.NewGuid(), Verb: AdvancedPermissionsConstants.VerbDelete),
+            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: Guid.NewGuid(), Permission: AdvancedPermissionsConstants.VerbDelete),
             CancellationToken.None);
 
         var verdict = Assert.IsType<AccessVerdict>(result);
@@ -606,7 +614,7 @@ public sealed class ExplainAccessToolTests
             .Returns(Perm(verb, isAllowed: false, "editors", nodeKey));
 
         var concise = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Verb: verb, ResponseFormat: ExplainResponseFormat.Concise),
+            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Permission: verb, ResponseFormat: ExplainResponseFormat.Concise),
             CancellationToken.None);
         var conciseVerdict = Assert.IsType<AccessVerdict>(concise);
         Assert.True(conciseVerdict.Reasons.Count <= 1);
@@ -617,7 +625,7 @@ public sealed class ExplainAccessToolTests
             .Returns(Perm(verb, isAllowed: false, "editors", nodeKey));
 
         var detailed = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Verb: verb, ResponseFormat: ExplainResponseFormat.Detailed),
+            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Permission: verb, ResponseFormat: ExplainResponseFormat.Detailed),
             CancellationToken.None);
         var detailedVerdict = Assert.IsType<AccessVerdict>(detailed);
         Assert.Equal(2, detailedVerdict.Reasons.Count);
@@ -662,7 +670,7 @@ public sealed class ExplainAccessToolTests
             StoreEntry(AdvancedPermissionsConstants.VirtualRootNodeKey, AdvancedPermissionsConstants.EveryoneRoleAlias, verb, PermissionState.Allow, PermissionScope.ThisNodeAndDescendants));
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Verb: verb, SuggestFix: true),
+            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Permission: verb, SuggestFix: true),
             CancellationToken.None);
 
         var verdict = Assert.IsType<AccessVerdict>(result);
@@ -697,7 +705,7 @@ public sealed class ExplainAccessToolTests
         SetupStoredEntries(StoreEntry(nodeKey, "editors", verb, PermissionState.Deny, PermissionScope.ThisNodeOnly));
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Verb: verb), CancellationToken.None);
+            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Permission: verb), CancellationToken.None);
 
         var verdict = Assert.IsType<AccessVerdict>(result);
         Assert.Null(verdict.Remediations);
@@ -724,7 +732,7 @@ public sealed class ExplainAccessToolTests
             .Returns(new Dictionary<string, EffectivePermission> { [verb] = Perm(verb, isAllowed: false, "editors", nodeKey) });
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.AllUserGroups, nodeKey, Verb: verb, SuggestFix: true), CancellationToken.None);
+            new ExplainAccessArgs(ExplainSubject.AllUserGroups, nodeKey, Permission: verb, SuggestFix: true), CancellationToken.None);
 
         // All-roles returns a roster, never a verdict-with-remediation.
         Assert.IsType<AccessRoster>(result);
@@ -759,7 +767,7 @@ public sealed class ExplainAccessToolTests
         SetupStoredEntries(StoreEntry(parent, roleAlias, verb, PermissionState.Deny, PermissionScope.ThisNodeAndDescendants));
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroupAlias: roleAlias, Verb: verb, SuggestFix: true), CancellationToken.None);
+            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroup: roleAlias, Permission: verb, SuggestFix: true), CancellationToken.None);
 
         var verdict = Assert.IsType<AccessVerdict>(result);
         Assert.NotNull(verdict.Remediations);
@@ -782,7 +790,7 @@ public sealed class ExplainAccessToolTests
         var nodeKey = Guid.NewGuid();
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(subject, nodeKey, UserKey: Guid.NewGuid(), UserGroupAlias: "editors"),
+            new ExplainAccessArgs(subject, nodeKey, UserKey: Guid.NewGuid(), UserGroup: "editors"),
             CancellationToken.None);
 
         var error = Assert.IsType<AccessError>(result);
@@ -808,7 +816,7 @@ public sealed class ExplainAccessToolTests
             .Returns(Perm("Umb.Document.Delete", isAllowed: true, "editors", nodeKey));
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.CurrentUser, nodeKey, Verb: "Umb.Document.Delete"),
+            new ExplainAccessArgs(ExplainSubject.CurrentUser, nodeKey, Permission: "Umb.Document.Delete"),
             CancellationToken.None);
 
         Assert.IsType<AccessVerdict>(result);
@@ -825,7 +833,7 @@ public sealed class ExplainAccessToolTests
         _pathResolver.GetPathFromRoot(nodeKey).Returns(new[] { nodeKey });
 
         await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroupAlias: "Editors"),
+            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroup: "Editors"),
             CancellationToken.None);
 
         await _permissions.Received(1).ResolveForRoleAsync(
@@ -839,7 +847,7 @@ public sealed class ExplainAccessToolTests
         var nodeKey = Guid.NewGuid();
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroupAlias: "Marketing"),
+            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroup: "Marketing"),
             CancellationToken.None);
 
         Assert.StartsWith("There is no user group called 'Marketing'.", Assert.IsType<AccessError>(result).Error, StringComparison.Ordinal);
@@ -855,9 +863,295 @@ public sealed class ExplainAccessToolTests
         _contentTypeService.GetAll().Returns(Array.Empty<IContentType>());
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroupAlias: "Editors", Aspect: ExplainAspect.TypeCreate),
+            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroup: "Editors", Aspect: ExplainAspect.TypeCreate),
             CancellationToken.None);
 
         Assert.IsType<TypeCreateExplanation>(result);
+    }
+
+    /// <summary>
+    /// Umbraco AI creates its tools once, so anything a tool keeps between calls outlives every change to
+    /// the user groups. A group renamed after the first question must show its new name in the next one,
+    /// and a group added since must show its name rather than its raw alias (issue #20).
+    /// </summary>
+    [Fact]
+    public async Task AllRoles_SecondCall_SeesRenamedAndAddedGroups()
+    {
+        var nodeKey = Guid.NewGuid();
+        var path = new[] { nodeKey };
+        const string verb = "Umb.Document.Publish";
+        SetupNode(nodeKey, "Campaign");
+        _pathResolver.GetPathFromRoot(nodeKey).Returns(path);
+        _permissions
+            .ResolveForRoleAsync(Arg.Any<string>(), nodeKey, path, Arg.Any<IEnumerable<string>?>(), Arg.Any<CancellationToken>())
+            .Returns(call => new Dictionary<string, EffectivePermission>
+            {
+                [verb] = Perm(verb, isAllowed: true, call.ArgAt<string>(0), nodeKey),
+            });
+
+        var tool = (IAITool)CreateTool();
+        var args = new ExplainAccessArgs(ExplainSubject.AllUserGroups, nodeKey, Permission: verb);
+
+        var first = Assert.IsType<AccessRoster>(await tool.ExecuteAsync(args, CancellationToken.None));
+        Assert.Contains("Editors", first.AllowedUserGroups);
+
+        var renamed = Group("editors", "Content Editors");
+        var added = Group("translators", "Translators");
+        _userGroupService
+            .GetAllAsync(Arg.Any<int>(), Arg.Any<int>())
+            .Returns(new PagedModel<IUserGroup>(2, new[] { renamed, added }));
+
+        var second = Assert.IsType<AccessRoster>(await tool.ExecuteAsync(args, CancellationToken.None));
+        Assert.Contains("Content Editors", second.AllowedUserGroups);
+        Assert.Contains("Translators", second.AllowedUserGroups);
+        Assert.DoesNotContain("Editors", second.AllowedUserGroups);
+        Assert.DoesNotContain("translators", second.AllowedUserGroups);
+    }
+
+    // ── Lookup by name (X4) ───────────────────────────────────────────────────────────────────────
+    //
+    // Live test 2026-12-07: "Why can't Rita update Blog?" asked from a dashboard got "send me the GUID
+    // keys". The copilot has no key away from a document, and editors do not know keys, so the tool takes
+    // the page's name and the person's name, username or email.
+
+    /// <summary>A page name is resolved to the node, and the permissions are explained there.</summary>
+    [Fact]
+    public async Task NodeName_ResolvesToTheNode()
+    {
+        var nodeKey = Guid.NewGuid();
+        var path = new[] { nodeKey };
+        _pathResolver.GetPathFromRoot(nodeKey).Returns(path);
+        _nodeNames.ResolveAsync("Blog").Returns(new ContentNodeLookup(nodeKey, null, null));
+
+        await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.UserGroup, UserGroup: "Editors", NodeName: "Blog"), CancellationToken.None);
+
+        await _permissions.Received(1).ResolveForRoleAsync(
+            "editors", nodeKey, path, Arg.Any<IEnumerable<string>?>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>An ambiguous page name returns the candidates for the editor to choose from, and resolves nothing.</summary>
+    [Fact]
+    public async Task NodeName_Ambiguous_ReturnsTheCandidates()
+    {
+        var candidates = new ContentNodeCandidates("Several", [new ContentNodeCandidate("Blog", "Home", Guid.NewGuid())]);
+        _nodeNames.ResolveAsync("Blog").Returns(new ContentNodeLookup(null, candidates, null));
+
+        var result = await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.UserGroup, UserGroup: "Editors", NodeName: "Blog"), CancellationToken.None);
+
+        Assert.Same(candidates, result);
+        Assert.Empty(_permissions.ReceivedCalls());
+    }
+
+    /// <summary>A page name that matches nothing is relayed as an error.</summary>
+    [Fact]
+    public async Task NodeName_NotFound_ReturnsTheError()
+    {
+        _nodeNames.ResolveAsync("Winter sale").Returns(new ContentNodeLookup(null, null, "Not found."));
+
+        var result = await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.UserGroup, UserGroup: "Editors", NodeName: "Winter sale"), CancellationToken.None);
+
+        Assert.Equal("Not found.", Assert.IsType<AccessError>(result).Error);
+        Assert.Empty(_permissions.ReceivedCalls());
+    }
+
+    /// <summary>A node key, when given, is used as-is: the name is not looked up.</summary>
+    [Fact]
+    public async Task NodeKey_WinsOverNodeName()
+    {
+        var nodeKey = Guid.NewGuid();
+        var path = new[] { nodeKey };
+        _pathResolver.GetPathFromRoot(nodeKey).Returns(path);
+
+        await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroup: "Editors", NodeName: "Blog"), CancellationToken.None);
+
+        await _nodeNames.DidNotReceiveWithAnyArgs().ResolveAsync(default!);
+        await _permissions.Received(1).ResolveForRoleAsync(
+            "editors", nodeKey, path, Arg.Any<IEnumerable<string>?>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>Without a node key or a page name the tool asks for either, rather than resolving an empty key.</summary>
+    [Fact]
+    public async Task NoNodeKeyOrName_ReturnsError()
+    {
+        var result = await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.UserGroup, UserGroup: "Editors"), CancellationToken.None);
+
+        Assert.Equal(
+            "A nodeKey or nodeName is required to explain access at a content node.",
+            Assert.IsType<AccessError>(result).Error);
+        Assert.Empty(_permissions.ReceivedCalls());
+    }
+
+    /// <summary>A person's name, username or email is resolved to the user, whose access is explained.</summary>
+    [Fact]
+    public async Task User_ResolvesToTheUser()
+    {
+        var userKey = Guid.NewGuid();
+        var nodeKey = Guid.NewGuid();
+        var path = new[] { nodeKey };
+        _pathResolver.GetPathFromRoot(nodeKey).Returns(path);
+        _userNames.ResolveAsync("Rita").Returns(new UserLookup(userKey, null, null));
+
+        await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.User, nodeKey, User: "Rita"), CancellationToken.None);
+
+        await _permissions.Received(1).ResolveAllAsync(userKey, nodeKey, path, null, Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>Two people called Rita: the candidates go back to the editor, and nothing is resolved.</summary>
+    [Fact]
+    public async Task User_Ambiguous_ReturnsTheCandidates()
+    {
+        var candidates = new UserCandidates(
+            "Several",
+            [
+                new UserCandidate("Rita", "rita.jansen", "rita.jansen@example.com", Guid.NewGuid()),
+                new UserCandidate("Rita", "rita.devries", "rita.devries@example.com", Guid.NewGuid()),
+            ]);
+        _userNames.ResolveAsync("Rita").Returns(new UserLookup(null, candidates, null));
+
+        var result = await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.User, Guid.NewGuid(), User: "Rita"), CancellationToken.None);
+
+        Assert.Same(candidates, result);
+        Assert.Empty(_permissions.ReceivedCalls());
+    }
+
+    /// <summary>A user lookup that finds nothing, or is refused, is relayed as an error.</summary>
+    [Fact]
+    public async Task User_NotFound_ReturnsTheError()
+    {
+        _userNames.ResolveAsync("Nobody").Returns(new UserLookup(null, null, "Not found."));
+
+        var result = await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.User, Guid.NewGuid(), User: "Nobody"), CancellationToken.None);
+
+        Assert.Equal("Not found.", Assert.IsType<AccessError>(result).Error);
+        Assert.Empty(_permissions.ReceivedCalls());
+    }
+
+    /// <summary>A user key, when given, is used as-is: the name is not looked up.</summary>
+    [Fact]
+    public async Task UserKey_WinsOverUser()
+    {
+        var userKey = Guid.NewGuid();
+        var nodeKey = Guid.NewGuid();
+        var path = new[] { nodeKey };
+        _pathResolver.GetPathFromRoot(nodeKey).Returns(path);
+
+        await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, User: "Rita"), CancellationToken.None);
+
+        await _userNames.DidNotReceiveWithAnyArgs().ResolveAsync(default!);
+        await _permissions.Received(1).ResolveAllAsync(userKey, nodeKey, path, null, Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>
+    /// The user argument belongs to the user subject only: asking about yourself never looks anyone up,
+    /// so a stray name cannot turn a current-user question into a lookup of someone else.
+    /// </summary>
+    [Fact]
+    public async Task User_IgnoredForCurrentUserSubject()
+    {
+        var asker = Guid.NewGuid();
+        var nodeKey = Guid.NewGuid();
+        var path = new[] { nodeKey };
+        SetupCurrentUser(asker);
+        _pathResolver.GetPathFromRoot(nodeKey).Returns(path);
+
+        await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.CurrentUser, nodeKey, User: "Rita"), CancellationToken.None);
+
+        await _userNames.DidNotReceiveWithAnyArgs().ResolveAsync(default!);
+        await _permissions.Received(1).ResolveAllAsync(asker, nodeKey, path, null, Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>The user subject with neither a key nor a name says both ways to identify the user.</summary>
+    [Fact]
+    public async Task User_NoKeyOrName_ReturnsError()
+    {
+        var result = await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.User, Guid.NewGuid()), CancellationToken.None);
+
+        Assert.Equal(
+            "A user (their name, username or email) or a userKey is required when explaining access for a specific user.",
+            Assert.IsType<AccessError>(result).Error);
+    }
+
+    /// <summary>
+    /// "Why can't Rita update Blog?": the same call by page name and user name reaches exactly the same
+    /// answer as the call by keys.
+    /// </summary>
+    [Fact]
+    public async Task ByNames_ReachesTheSameAnswerAsByKeys()
+    {
+        var userKey = Guid.NewGuid();
+        var nodeKey = Guid.NewGuid();
+        var path = new[] { Guid.NewGuid(), nodeKey };
+        const string update = "Umb.Document.Update";
+        SetupNode(nodeKey, "Blog");
+        _pathResolver.GetPathFromRoot(nodeKey).Returns(path);
+        _permissions
+            .ResolveAsync(userKey, nodeKey, path, update, Arg.Any<CancellationToken>())
+            .Returns(Perm(update, isAllowed: false, "editors", nodeKey));
+        _nodeNames.ResolveAsync("Blog").Returns(new ContentNodeLookup(nodeKey, null, null));
+        _userNames.ResolveAsync("Rita").Returns(new UserLookup(userKey, null, null));
+
+        var byKeys = await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.User, nodeKey, UserKey: userKey, Permission: update), CancellationToken.None);
+        var byNames = await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.User, User: "Rita", Permission: update, NodeName: "Blog"), CancellationToken.None);
+
+        Assert.Equal("Denied", Assert.IsType<AccessVerdict>(byKeys).Result);
+        Assert.Equal(JsonSerializer.Serialize(byKeys), JsonSerializer.Serialize(byNames));
+    }
+
+    /// <summary>The type-create aspect takes the parent's name and the user's name as well.</summary>
+    [Fact]
+    public async Task TypeCreate_NodeNameAndUser_Resolve()
+    {
+        var userKey = Guid.NewGuid();
+        var nodeKey = Guid.NewGuid();
+        _pathResolver.GetPathFromRoot(nodeKey).Returns(new[] { nodeKey });
+        _contentTypeService.GetAll().Returns(Array.Empty<IContentType>());
+        SetupNode(nodeKey, "Blog");
+        _nodeNames.ResolveAsync("Blog").Returns(new ContentNodeLookup(nodeKey, null, null));
+        _userNames.ResolveAsync("rita@example.com").Returns(new UserLookup(userKey, null, null));
+
+        var result = await ((IAITool)CreateTool()).ExecuteAsync(
+            new ExplainAccessArgs(ExplainSubject.User, Aspect: ExplainAspect.TypeCreate, NodeName: "Blog", User: "rita@example.com"),
+            CancellationToken.None);
+
+        Assert.Equal("Blog", Assert.IsType<TypeCreateExplanation>(result).Node);
+        await _userNames.Received(1).ResolveAsync("rita@example.com");
+    }
+
+    /// <summary>
+    /// The keys are optional in the schema the model fills in, and the name arguments are offered: a key
+    /// the model is told it must supply is a key it asks the editor for.
+    /// </summary>
+    [Fact]
+    public void Schema_KeysAreOptional_NamesAreOffered()
+    {
+        var schema = Microsoft.Extensions.AI.AIJsonUtilities.CreateJsonSchema(
+            typeof(ExplainAccessArgs),
+            description: null,
+            hasDefaultValue: false,
+            defaultValue: null,
+            serializerOptions: global::Umbraco.AI.Core.Constants.DefaultJsonSerializerOptions);
+
+        var properties = schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToList();
+        var required = schema.TryGetProperty("required", out var r)
+            ? r.EnumerateArray().Select(e => e.GetString()).ToList()
+            : [];
+
+        Assert.Contains("nodeName", properties);
+        Assert.Contains("user", properties);
+        Assert.DoesNotContain("nodeKey", required);
+        Assert.DoesNotContain("userKey", required);
     }
 }

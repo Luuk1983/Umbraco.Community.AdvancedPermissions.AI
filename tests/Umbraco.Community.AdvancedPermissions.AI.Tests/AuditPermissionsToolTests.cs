@@ -38,9 +38,6 @@ public sealed class AuditPermissionsToolTests
     /// <summary>The mocked create-filter repository, used only by the element-type domain.</summary>
     private readonly IDocTypePermissionRepository _docTypeRepository = Substitute.For<IDocTypePermissionRepository>();
 
-    /// <summary>The mocked Library tree reader, used only by the Library domain.</summary>
-    private readonly IElementTreeResolver _treeResolver = Substitute.For<IElementTreeResolver>();
-
     /// <summary>The mocked analyzer the tool delegates the audit to.</summary>
     private readonly IPermissionAuditAnalyzer _analyzer = Substitute.For<IPermissionAuditAnalyzer>();
 
@@ -55,9 +52,8 @@ public sealed class AuditPermissionsToolTests
             _elementRepository,
             _docTypeRepository,
             _analyzer,
-            new PermissionPresenter(_userGroupService, _entityService, _contentTypeService),
+            new PermissionPresenterFactory(_entityService, _contentTypeService),
             _entityService,
-            _treeResolver,
             _userGroupService,
             _lookupGuard,
             TestGuards.NeverBlocked());
@@ -134,7 +130,7 @@ public sealed class AuditPermissionsToolTests
             EntriesAnalyzed: 2);
 
         _repository.GetByRoleAsync(roleAlias, Arg.Any<CancellationToken>()).Returns(entries);
-        _analyzer.Analyze(entries).Returns(rawReport);
+        _analyzer.Analyze(entries, AuditDomain.Content).Returns(rawReport);
 
         var tool = CreateTool();
         var result = await ((IAITool)tool).ExecuteAsync(
@@ -166,7 +162,7 @@ public sealed class AuditPermissionsToolTests
         Assert.DoesNotContain(nodeKey.ToString(), json);
 
         await _repository.Received(1).GetByRoleAsync(roleAlias, Arg.Any<CancellationToken>());
-        _analyzer.Received(1).Analyze(entries);
+        _analyzer.Received(1).Analyze(entries, AuditDomain.Content);
     }
 
     /// <summary>
@@ -217,7 +213,7 @@ public sealed class AuditPermissionsToolTests
                     childKey, "editors", "Umb.Document.Update"),
             },
             EntriesAnalyzed: 1);
-        _analyzer.Analyze(entries).Returns(rawReport);
+        _analyzer.Analyze(entries, AuditDomain.Content).Returns(rawReport);
 
         var tool = CreateTool();
 
@@ -231,68 +227,95 @@ public sealed class AuditPermissionsToolTests
         // The node itself plus its descendant must both be passed to the bulk query.
         Assert.Contains(rootKey, captured);
         Assert.Contains(childKey, captured);
-        _analyzer.Received(1).Analyze(entries);
+        _analyzer.Received(1).Analyze(entries, AuditDomain.Content);
         await _repository.DidNotReceive().GetByRoleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     /// <summary>
-    /// All scope loads the whole stored configuration via the best-available bulk query (descendants of
-    /// root plus the virtual-root sentinel) and audits it.
+    /// All scope audits every user group's stored entries on nodes that exist and on the Default
+    /// permissions row, and names a finding's node from the lookup that found it — no second lookup.
     /// </summary>
     [Fact]
     public async Task Audit_All_AuditsWholeConfiguration()
     {
         var nodeA = Guid.NewGuid();
-        var nodeB = Guid.NewGuid();
+        var editors = Substitute.For<IUserGroup>();
+        editors.Alias.Returns("editors");
+        editors.Name.Returns("Editors");
+        _userGroupService
+            .GetAllAsync(Arg.Any<int>(), Arg.Any<int>())
+            .Returns(new PagedModel<IUserGroup>(1, new[] { editors }));
 
-        _entityService
-            .GetPagedDescendants(
-                UmbracoObjectTypes.Document,
-                Arg.Any<long>(),
-                Arg.Any<int>(),
-                out Arg.Any<long>(),
-                Arg.Any<IQuery<IUmbracoEntity>?>(),
-                Arg.Any<Ordering?>(),
-                Arg.Any<bool>())
-            .Returns(callInfo =>
-            {
-                callInfo[3] = 2L; // totalRecords
-                return new[] { StubEntity(nodeA), StubEntity(nodeB) };
-            });
+        var onNode = new AdvancedPermissionEntry(Guid.NewGuid(), nodeA, "editors", "Umb.Document.Delete", PermissionState.Deny, PermissionScope.ThisNodeOnly);
+        var onRoot = new AdvancedPermissionEntry(Guid.NewGuid(), AdvancedPermissionsConstants.VirtualRootNodeKey, AdvancedPermissionsConstants.EveryoneRoleAlias, "Umb.Document.Read", PermissionState.Allow, PermissionScope.ThisNodeAndDescendants);
+        _repository.GetByRoleAsync("editors", Arg.Any<CancellationToken>()).Returns([onNode]);
+        _repository.GetByRoleAsync(AdvancedPermissionsConstants.EveryoneRoleAlias, Arg.Any<CancellationToken>()).Returns([onRoot]);
 
-        var entries = new List<AdvancedPermissionEntry>
-        {
-            new(Guid.NewGuid(), nodeA, "editors", "Umb.Document.Delete", PermissionState.Deny, PermissionScope.ThisNodeOnly),
-        };
-        var captured = new List<Guid>();
-        _repository
-            .GetByNodesAsync(Arg.Do<IEnumerable<Guid>>(keys => captured.AddRange(keys)), Arg.Any<CancellationToken>())
-            .Returns(entries);
+        var nodeEntity = StubEntity(nodeA);
+        nodeEntity.Name.Returns("News");
+        _entityService.GetAll(Arg.Any<IEnumerable<UmbracoObjectTypes>>(), Arg.Any<Guid[]>()).Returns([nodeEntity]);
 
-        var rawReport = new AuditReport(
-            new[]
-            {
-                new AuditFinding(
-                    "manage-permissions-descendants", AuditSeverity.Risk,
-                    "Role 'editors' can manage permissions on this node and all descendants.",
-                    nodeA, "editors", "Umb.Document.Permissions"),
-            },
-            EntriesAnalyzed: 1);
-        _analyzer.Analyze(entries).Returns(rawReport);
+        var analyzed = new List<AdvancedPermissionEntry>();
+        _analyzer.Analyze(Arg.Do<IReadOnlyList<AdvancedPermissionEntry>>(analyzed.AddRange), Arg.Any<AuditDomain>())
+            .Returns(new AuditReport(
+                new[]
+                {
+                    new AuditFinding(
+                        "manage-permissions-descendants", AuditSeverity.Risk,
+                        "Role 'editors' can manage permissions on this node and all descendants.",
+                        nodeA, "editors", "Umb.Document.Permissions"),
+                },
+                EntriesAnalyzed: 2));
 
-        var tool = CreateTool();
-
-        var result = await ((IAITool)tool).ExecuteAsync(
+        var result = await ((IAITool)CreateTool()).ExecuteAsync(
             new AuditPermissionsArgs(AuditScope.All), CancellationToken.None);
 
         var report = Assert.IsType<FriendlyAuditReport>(result);
-        Assert.Single(report.Findings);
+        Assert.Equal("News", Assert.Single(report.Findings).Node);
+        Assert.Equal(new[] { onNode, onRoot }.OrderBy(e => e.Id), analyzed.OrderBy(e => e.Id));
+        _entityService.DidNotReceive().Get(Arg.Any<Guid>(), Arg.Any<UmbracoObjectTypes>());
+    }
 
-        // Both real nodes plus the virtual-root sentinel must be queried.
-        Assert.Contains(nodeA, captured);
-        Assert.Contains(nodeB, captured);
-        Assert.Contains(AdvancedPermissionsConstants.VirtualRootNodeKey, captured);
-        _analyzer.Received(1).Analyze(entries);
+    /// <summary>
+    /// The whole-configuration audit costs what the configuration costs, not what the site does: it reads
+    /// each user group's entries, then checks the distinct nodes they sit on in one batched lookup. It used
+    /// to page through every document on the site to build a key list.
+    /// </summary>
+    [Fact]
+    public async Task AuditAll_Content_DoesNotSweepTheSite()
+    {
+        var editors = Substitute.For<IUserGroup>();
+        editors.Alias.Returns("editors");
+        editors.Name.Returns("Editors");
+        _userGroupService
+            .GetAllAsync(Arg.Any<int>(), Arg.Any<int>())
+            .Returns(new PagedModel<IUserGroup>(1, new[] { editors }));
+
+        var nodeA = Guid.NewGuid();
+        var nodeB = Guid.NewGuid();
+        _repository.GetByRoleAsync(AdvancedPermissionsConstants.EveryoneRoleAlias, Arg.Any<CancellationToken>()).Returns(
+        [
+            new(Guid.NewGuid(), AdvancedPermissionsConstants.VirtualRootNodeKey, AdvancedPermissionsConstants.EveryoneRoleAlias, "Umb.Document.Read", PermissionState.Allow, PermissionScope.ThisNodeAndDescendants),
+            new(Guid.NewGuid(), nodeA, AdvancedPermissionsConstants.EveryoneRoleAlias, "Umb.Document.Read", PermissionState.Deny, PermissionScope.ThisNodeOnly),
+        ]);
+        _repository.GetByRoleAsync("editors", Arg.Any<CancellationToken>()).Returns(
+        [
+            new(Guid.NewGuid(), nodeA, "editors", "Umb.Document.Delete", PermissionState.Allow, PermissionScope.ThisNodeOnly),
+            new(Guid.NewGuid(), nodeB, "editors", "Umb.Document.Delete", PermissionState.Allow, PermissionScope.ThisNodeOnly),
+        ]);
+        _analyzer.Analyze(Arg.Any<IReadOnlyList<AdvancedPermissionEntry>>(), Arg.Any<AuditDomain>())
+            .Returns(new AuditReport([], 0));
+
+        await ((IAITool)CreateTool()).ExecuteAsync(new AuditPermissionsArgs(AuditScope.All), CancellationToken.None);
+
+        Assert.DoesNotContain(_entityService.ReceivedCalls(), c => c.GetMethodInfo().Name == nameof(IEntityService.GetPagedDescendants));
+        await _repository.Received(1).GetByRoleAsync(AdvancedPermissionsConstants.EveryoneRoleAlias, Arg.Any<CancellationToken>());
+        await _repository.Received(1).GetByRoleAsync("editors", Arg.Any<CancellationToken>());
+
+        // One lookup, of the distinct real nodes: the Default permissions row is not a node to look up.
+        _entityService.Received(1).GetAll(
+            Arg.Is<IEnumerable<UmbracoObjectTypes>>(t => t.SequenceEqual(new[] { UmbracoObjectTypes.Document })),
+            Arg.Is<Guid[]>(keys => keys.Length == 2 && keys.Contains(nodeA) && keys.Contains(nodeB)));
     }
 
     /// <summary>
@@ -326,7 +349,7 @@ public sealed class AuditPermissionsToolTests
                 new AuditFinding("an-info", AuditSeverity.Info, "Just so you know.", nodeKey, roleAlias, "Umb.Document.Read"),
             },
             EntriesAnalyzed: 1);
-        _analyzer.Analyze(entries).Returns(rawReport);
+        _analyzer.Analyze(entries, AuditDomain.Content).Returns(rawReport);
 
         var tool = CreateTool();
 
@@ -385,7 +408,6 @@ public sealed class AuditPermissionsToolTests
     [InlineData("Priority Override")]  // priority-override
     public void Description_NamesOnlyTheChecksTheAnalyzerRuns(string expectedPhrase)
     {
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
         var description = CreateTool().Description;
 
         Assert.Contains(expectedPhrase, description, StringComparison.OrdinalIgnoreCase);
@@ -398,7 +420,6 @@ public sealed class AuditPermissionsToolTests
     [Fact]
     public void Description_DoesNotClaimAGeneralDescendantsScopeCheck()
     {
-        var presenter = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
         var description = CreateTool().Description;
 
         Assert.DoesNotContain("risky 'this node and descendants'", description, StringComparison.OrdinalIgnoreCase);
@@ -433,6 +454,24 @@ public sealed class AuditPermissionsToolTests
         Assert.DoesNotContain("in either domain", description, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The note on <c>all</c> says what the loader does. It used to say entries on trashed nodes were left
+    /// out and that the audit swept every live node; neither was true. The audit reads each user group's
+    /// entries and keeps those on nodes that still exist, which includes nodes in the recycle bin, so it
+    /// must say so in the editor's words ("recycle bin", not "trashed").
+    /// </summary>
+    [Fact]
+    public void Description_AllScopeNoteMatchesTheLoader()
+    {
+        var description = CreateTool().Description;
+
+        Assert.Contains("including nodes in the recycle bin", description, StringComparison.Ordinal);
+        Assert.Contains("on deleted nodes", description, StringComparison.Ordinal);
+        Assert.Contains("reads every current user group's entries", description, StringComparison.Ordinal);
+        Assert.DoesNotContain("trashed", description, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("sweeps every live node", description, StringComparison.Ordinal);
+    }
+
     /// <summary>Creates a stubbed <see cref="IEntitySlim"/> exposing the given key.</summary>
     /// <param name="key">The Guid key the entity should report.</param>
     /// <returns>A substituted <see cref="IEntitySlim"/>.</returns>
@@ -459,5 +498,58 @@ public sealed class AuditPermissionsToolTests
         Assert.Empty(_repository.ReceivedCalls());
         Assert.Empty(_elementRepository.ReceivedCalls());
         Assert.Empty(_docTypeRepository.ReceivedCalls());
+    }
+
+    /// <summary>
+    /// The tool is created once, so nothing it keeps between calls may outlive a change to the user
+    /// groups: a finding about a group renamed after the first audit names it by its new name, and one
+    /// about a group added since names it rather than showing its raw alias (issue #20).
+    /// </summary>
+    [Fact]
+    public async Task Audit_SecondCall_SeesRenamedAndAddedGroups()
+    {
+        var nodeKey = Guid.NewGuid();
+        var nodeEntity = Substitute.For<IEntitySlim>();
+        nodeEntity.Name.Returns("News");
+        _entityService.Get(nodeKey, UmbracoObjectTypes.Document).Returns(nodeEntity);
+
+        var editors = Substitute.For<IUserGroup>();
+        editors.Alias.Returns("editors");
+        editors.Name.Returns("Editors");
+        _userGroupService
+            .GetAllAsync(Arg.Any<int>(), Arg.Any<int>())
+            .Returns(new PagedModel<IUserGroup>(1, new[] { editors }));
+
+        _repository.GetByRoleAsync("editors", Arg.Any<CancellationToken>()).Returns(new List<AdvancedPermissionEntry>());
+        _analyzer.Analyze(Arg.Any<IReadOnlyList<AdvancedPermissionEntry>>(), Arg.Any<AuditDomain>()).Returns(new AuditReport(
+            new[]
+            {
+                new AuditFinding("priority-override", AuditSeverity.Info, "raw", nodeKey, "editors", "Umb.Document.Delete"),
+                new AuditFinding("priority-override", AuditSeverity.Info, "raw", nodeKey, "translators", "Umb.Document.Delete"),
+            },
+            EntriesAnalyzed: 2));
+
+        var tool = (IAITool)CreateTool();
+        var args = new AuditPermissionsArgs(AuditScope.UserGroup, "editors");
+
+        var first = Assert.IsType<FriendlyAuditReport>(await tool.ExecuteAsync(args, CancellationToken.None));
+        Assert.Contains(first.Findings, f => f.UserGroup == "Editors");
+
+        var renamed = Substitute.For<IUserGroup>();
+        renamed.Alias.Returns("editors");
+        renamed.Name.Returns("Content Editors");
+        var translators = Substitute.For<IUserGroup>();
+        translators.Alias.Returns("translators");
+        translators.Name.Returns("Translators");
+        _userGroupService
+            .GetAllAsync(Arg.Any<int>(), Arg.Any<int>())
+            .Returns(new PagedModel<IUserGroup>(2, new[] { renamed, translators }));
+
+        var second = Assert.IsType<FriendlyAuditReport>(await tool.ExecuteAsync(args, CancellationToken.None));
+        var groups = second.Findings.Select(f => f.UserGroup).ToList();
+        Assert.Contains("Content Editors", groups);
+        Assert.Contains("Translators", groups);
+        Assert.DoesNotContain("Editors", groups);
+        Assert.DoesNotContain("translators", groups);
     }
 }

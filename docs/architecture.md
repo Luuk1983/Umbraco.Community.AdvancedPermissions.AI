@@ -25,7 +25,7 @@ flowchart TB
         ReadScope["AIToolScope: advanced-permissions:read"]
         Guard["PermissionLookupGuard: Users-section gate for lookups of others"]
         Reach["StartNodeReachResolver: start-node blocks, over the base IStartNodeAccessService"]
-        Names["UserGroupNameResolver + LibraryItemNameResolver: the names editors use, mapped to aliases and keys"]
+        Names["UserGroupDirectory + ContentNodeNameResolver + LibraryItemNameResolver + UserNameResolver: the names editors use, mapped to aliases and keys"]
         Path["ContentPathResolver"]
         Audit["PermissionAuditAnalyzer"]
         Ground["AdvancedPermissionsGroundingContributor: always-on style + read-only stance + pointers at the knowledge items, plus a document-only half"]
@@ -70,9 +70,13 @@ flowchart TB
 - This package, in the middle, adds three auto-discovered `[AITool]` classes, a read-only tool scope, an
   auto-discovered knowledge set holding the static reference text (see below),
   helper services (`ContentPathResolver`, `PermissionAuditAnalyzer`, `PermissionPresenter`,
-  `StartNodeReachResolver`, `PermissionLookupGuard`, and the two name resolvers that turn a user group's
-  or Library node's name into its alias or key) and a runtime-context contributor that grounds the
-  copilot. Start nodes are applied here, not by the base resolvers: the resolvers answer from entries
+  `StartNodeReachResolver`, `PermissionLookupGuard`, the per-call `UserGroupDirectory` that turns a user
+  group's name into its alias, `ContentNodeNameResolver` and `LibraryItemNameResolver` that turn a page's or
+  Library node's name into its key, `UserNameResolver` that turns a person's name, username or email
+  into their user key, and `RecycleBinAnswers`, which answers for the recycle bin — a place, not a node,
+  checked on the Default permissions row like the top of the tree) and a runtime-context contributor that grounds the
+  copilot. The tools and services are internal: the public surface is the tool arguments, the returned
+  models, the tool scope, the knowledge set and the composer. Start nodes are applied here, not by the base resolvers: the resolvers answer from entries
   alone, while Umbraco checks start nodes first, so a node outside them is reported "Blocked (start
   nodes)".
 - The base permission package, at the bottom, is unchanged. The tools simply call its
@@ -88,16 +92,19 @@ sequenceDiagram
     participant C as Umbraco AI Copilot
     participant L as LLM (via provider)
     participant T as uap_explain_access
+    participant U as UserNameResolver
     participant P as ContentPathResolver
     participant S as IAdvancedPermissionService
 
     E->>C: "Why can't Jane delete this page?"
     C->>L: prompt + tool catalogue + grounded context (node, user)
-    Note over L: Picks uap_explain_access;<br/>fills subject = user, userKey, nodeKey, verb = Delete
-    L->>T: invoke(subject: User, userKey, nodeKey, "Umb.Document.Delete")
+    Note over L: Picks uap_explain_access;<br/>fills subject = user, user = "Jane", nodeKey, permission = Delete
+    L->>T: invoke(subject: User, user: "Jane", nodeKey, "Umb.Document.Delete")
+    T->>U: ResolveAsync("Jane")
+    U-->>T: Jane's user key (or candidates when two users match)
     T->>P: GetPathFromRoot(nodeKey)
     P-->>T: [rootKey … nodeKey]
-    T->>S: ResolveAsync(user, node, path, verb)
+    T->>S: ResolveAsync(user, node, path, permission)
     S-->>T: EffectivePermission { IsAllowed: false, reasoning[] }
     T-->>L: structured result (reasoning chain)
     L-->>C: turns the reasoning into plain language
@@ -105,7 +112,9 @@ sequenceDiagram
 ```
 
 The LLM never decides a permission. It picks a tool, fills in the arguments, then phrases the
-deterministic result the resolver computed.
+deterministic result the resolver computed. Away from a page (a dashboard, another section) it has no node
+key either, so it passes the page's name as `nodeName`; a name that matches several pages or people comes
+back as candidates for the editor to choose from, never as a guess.
 
 ## The grounding split
 

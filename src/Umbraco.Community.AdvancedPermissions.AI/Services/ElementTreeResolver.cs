@@ -22,8 +22,9 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// <list type="number">
 /// <item><description>
 /// A key may identify either an element or a folder, and there is no way to know which up front, so the
-/// path lookup tries <see cref="UmbracoObjectTypes.Element"/> and falls back to
-/// <see cref="UmbracoObjectTypes.ElementContainer"/>.
+/// path lookup covers both <see cref="UmbracoObjectTypes.Element"/> and
+/// <see cref="UmbracoObjectTypes.ElementContainer"/>, in one query through the multi-object-type
+/// <see cref="IEntityService.GetAllPaths(IEnumerable{UmbracoObjectTypes}, Guid[])"/> overload.
 /// </description></item>
 /// <item><description>
 /// A single path can contain ids of <i>both</i> object types, so id-to-key mapping must use the
@@ -35,19 +36,18 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// </list>
 /// </remarks>
 /// <param name="entityService">The Umbraco entity service used to read materialized paths and map ids to keys.</param>
-public sealed class ElementTreeResolver(IEntityService entityService) : IElementTreeResolver
+internal sealed class ElementTreeResolver(IEntityService entityService) : IElementTreeResolver
 {
-    /// <summary>The Library tree's object types, in the order a target key is probed.</summary>
+    /// <summary>The Library tree's object types: items and folders, always read together.</summary>
     private static readonly UmbracoObjectTypes[] LibraryObjectTypes =
         [UmbracoObjectTypes.Element, UmbracoObjectTypes.ElementContainer];
 
     /// <inheritdoc />
     public IReadOnlyList<Guid> GetPathFromRoot(Guid nodeKey)
     {
-        // The key may be an element or a folder; try both, elements first (the common case).
-        var pathEntry =
-            entityService.GetAllPaths(UmbracoObjectTypes.Element, nodeKey).FirstOrDefault()
-            ?? entityService.GetAllPaths(UmbracoObjectTypes.ElementContainer, nodeKey).FirstOrDefault();
+        // The key may be an element or a folder; the multi-type overload reads both in ONE query, where
+        // trying one type and then the other cost a second query for every folder.
+        var pathEntry = entityService.GetAllPaths(LibraryObjectTypes, nodeKey).FirstOrDefault();
 
         if (pathEntry?.Path is not { } path)
         {

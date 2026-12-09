@@ -17,8 +17,8 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 /// </summary>
 public sealed class PermissionPresenterTests
 {
-    /// <summary>The mocked user group service used to resolve group aliases to display names.</summary>
-    private readonly IUserGroupService _userGroupService = Substitute.For<IUserGroupService>();
+    /// <summary>The user groups the presenter's directory holds; none until a test sets some up.</summary>
+    private IUserGroup[] _groups = [];
 
     /// <summary>The mocked entity service used to resolve content node keys to names.</summary>
     private readonly IEntityService _entityService = Substitute.For<IEntityService>();
@@ -38,12 +38,9 @@ public sealed class PermissionPresenterTests
         return group;
     }
 
-    /// <summary>Configures the user group service to return the supplied groups in a single page.</summary>
+    /// <summary>Sets the user groups the next presenter's directory holds.</summary>
     /// <param name="groups">The groups to expose.</param>
-    private void SetupGroups(params IUserGroup[] groups) =>
-        _userGroupService
-            .GetAllAsync(Arg.Any<int>(), Arg.Any<int>())
-            .Returns(new PagedModel<IUserGroup>(groups.Length, groups));
+    private void SetupGroups(params IUserGroup[] groups) => _groups = groups;
 
     /// <summary>Configures the entity service so the given node key resolves to the given name.</summary>
     /// <param name="key">The node key.</param>
@@ -55,17 +52,13 @@ public sealed class PermissionPresenterTests
         _entityService.Get(key, UmbracoObjectTypes.Document).Returns(entity);
     }
 
-    /// <summary>Creates the presenter under test with no groups configured by default.</summary>
+    /// <summary>
+    /// Creates the content-domain presenter under test over the groups set up so far (none by default),
+    /// as one tool call would see them.
+    /// </summary>
     /// <returns>The presenter.</returns>
-    private PermissionPresenter CreateSut()
-    {
-        if (!_userGroupService.ReceivedCalls().Any())
-        {
-            SetupGroups();
-        }
-
-        return new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
-    }
+    private PermissionPresenter CreateSut() =>
+        new(new UserGroupDirectory(_groups), _entityService, _contentTypeService, PermissionDomain.Content);
 
     /// <summary>The <c>$everyone</c> alias maps to the "All Users" display name.</summary>
     [Fact]
@@ -82,7 +75,7 @@ public sealed class PermissionPresenterTests
     public async Task RoleDisplayName_KnownGroup_MapsToName()
     {
         SetupGroups(Group("editors", "Editors"));
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var name = await sut.GetRoleDisplayNameAsync("editors");
 
@@ -94,7 +87,7 @@ public sealed class PermissionPresenterTests
     public async Task RoleDisplayName_UnknownGroup_FallsBackToAlias()
     {
         SetupGroups(Group("editors", "Editors"));
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var name = await sut.GetRoleDisplayNameAsync("ghosts");
 
@@ -192,7 +185,7 @@ public sealed class PermissionPresenterTests
         SetupGroups(Group("editors", "Editors"));
         var nodeKey = Guid.NewGuid();
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var permission = new EffectivePermission(
             "Umb.Document.Delete",
@@ -249,7 +242,7 @@ public sealed class PermissionPresenterTests
         SetupGroups(Group("editors", "Editors"));
         var nodeKey = Guid.NewGuid();
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var permissions = new Dictionary<string, EffectivePermission>
         {
@@ -278,7 +271,7 @@ public sealed class PermissionPresenterTests
         SetupGroups(Group("editors", "Editors"));
         var nodeKey = Guid.NewGuid();
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var report = new AuditReport(
             new[]
@@ -339,7 +332,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("editors", "Editors"));
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var option = new RemediationOption(
             RemediationActionKind.RemoveDeny,
@@ -386,7 +379,7 @@ public sealed class PermissionPresenterTests
         SetupGroups(Group("admins", "Administrators"));
         SetupNode(nodeKey, "People");
         SetupNode(ancestorKey, "Home");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var option = new RemediationOption(
             RemediationActionKind.RemoveDeny,
@@ -426,7 +419,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("editors", "Editors"));
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var option = new RemediationOption(
             RemediationActionKind.AddAllowOnNode,
@@ -484,7 +477,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("admins", "Administrators"));
         SetupNode(nodeKey, "People");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var option = new RemediationOption(
             RemediationActionKind.RemoveDeny,
@@ -549,7 +542,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("admins", "Administrators"));
         SetupNode(nodeKey, "People");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var option = new RemediationOption(
             RemediationActionKind.RemoveDeny,
@@ -583,7 +576,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("editors", "Editors"));
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var option = new RemediationOption(
             RemediationActionKind.AddPriorityOverrideAllow,
@@ -609,7 +602,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("editors", "Editors"));
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var option = new RemediationOption(
             RemediationActionKind.AddPriorityOverrideAllow,
@@ -706,7 +699,7 @@ public sealed class PermissionPresenterTests
         var nodeKey = Guid.NewGuid();
         SetupGroups(Group("editors", "Editors"));
         SetupNode(nodeKey, "News");
-        var sut = new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+        var sut = CreateSut();
 
         var add = await sut.ToRemediationAsync(new RemediationOption(
             RemediationActionKind.AddAllowOnAncestor,
@@ -735,5 +728,77 @@ public sealed class PermissionPresenterTests
                 IsFromGroupDefault: false)));
 
         Assert.Contains("inherited from the Default permissions row", remove.Description, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An all-permissions explanation names the same two to four nodes in every reasoning line, so each
+    /// key is looked up once per tool call and answered from memory after that.
+    /// </summary>
+    [Fact]
+    public async Task Presenter_NodeName_LooksEachKeyUpOnce()
+    {
+        var nodeKey = Guid.NewGuid();
+        SetupNode(nodeKey, "News");
+        var sut = CreateSut();
+
+        foreach (var verb in new[] { "Umb.Document.Read", "Umb.Document.Update", "Umb.Document.Delete" })
+        {
+            var verdict = await sut.ToVerdictAsync(new EffectivePermission(
+                verb,
+                IsAllowed: true,
+                IsExplicit: true,
+                Reasoning:
+                [
+                    new PermissionReasoning(
+                        AdvancedPermissionsConstants.EveryoneRoleAlias,
+                        PermissionState.Allow,
+                        IsExplicit: true,
+                        SourceNodeKey: nodeKey,
+                        SourceScope: PermissionScope.ThisNodeOnly,
+                        IsFromGroupDefault: false),
+                ]));
+            Assert.Equal("News", verdict.Reasons.Single().SetOn);
+        }
+
+        _entityService.Received(1).Get(nodeKey, UmbracoObjectTypes.Document);
+    }
+
+    /// <summary>
+    /// A name the caller already holds — from a lookup it had to make anyway — is used as is, without
+    /// asking the entity service again.
+    /// </summary>
+    [Fact]
+    public void Presenter_RememberedNames_NeedNoLookup()
+    {
+        var news = Guid.NewGuid();
+        var blog = Guid.NewGuid();
+        var sut = CreateSut();
+
+        sut.RememberNames([(news, "News"), (blog, "Blog")]);
+
+        Assert.Equal("News", sut.GetNodeName(news));
+        Assert.Equal("Blog", sut.GetNodeName(blog));
+        _entityService.DidNotReceiveWithAnyArgs().Get(default(Guid), default(UmbracoObjectTypes));
+    }
+
+    /// <summary>
+    /// A Library folder is found only on the second try (element first, then element folder), and that
+    /// pair of lookups is made once, not on every mention of the folder.
+    /// </summary>
+    [Fact]
+    public void Presenter_LibraryFolderName_LooksUpOnce()
+    {
+        var folderKey = Guid.NewGuid();
+        var folder = Substitute.For<IEntitySlim>();
+        folder.Name.Returns("Campaign Assets");
+        _entityService.Get(folderKey, UmbracoObjectTypes.Element).Returns((IEntitySlim?)null);
+        _entityService.Get(folderKey, UmbracoObjectTypes.ElementContainer).Returns(folder);
+        var sut = new PermissionPresenter(new UserGroupDirectory(_groups), _entityService, _contentTypeService, PermissionDomain.Library);
+
+        Assert.Equal("Campaign Assets", sut.GetNodeName(folderKey));
+        Assert.Equal("Campaign Assets", sut.GetNodeName(folderKey));
+
+        _entityService.Received(1).Get(folderKey, UmbracoObjectTypes.Element);
+        _entityService.Received(1).Get(folderKey, UmbracoObjectTypes.ElementContainer);
     }
 }

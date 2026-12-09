@@ -1,7 +1,7 @@
 namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 
 /// <summary>Resolves the root-to-node ancestor key path required by the permission resolver.</summary>
-public interface IContentPathResolver
+internal interface IContentPathResolver
 {
     /// <summary>Returns the ordered ancestor keys from the tree root down to and including the node.</summary>
     /// <param name="nodeKey">The content node to resolve the path for.</param>

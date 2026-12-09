@@ -48,12 +48,20 @@ the grounding, not from its own knowledge. A suggested fix has to be confirmed b
 is offered.
 
 Terminology is enforced, and it is editor-facing. A stored record is an entry, so write "a Deny entry",
-or use the verb: "deleting is denied". Never use Allow or Deny as a bare noun. An action is a permission,
+or say what is denied: "deleting is denied". Never use Allow or Deny as a bare noun. An action is a permission,
 so write "the Delete permission" rather than bare "Delete". The collections are user groups, never roles.
 "Node" stays the generic word for a piece of content. Tests enforce this against the tool descriptions,
 the grounding string, and the tool schema, including argument names and returned field names. The one
 exception is code that carries a value straight from the base package, whose API is role-named
-throughout; those keep the original name so it stays obvious where the value came from.
+throughout; those keep the original name so it stays obvious where the value came from. The same goes for
+"verb": the base package's word for a permission, which internal code may keep but no text the model
+reads may use. The tool arguments are `permission` and `userGroup` (a user group's display name or its
+alias).
+
+Keep the public surface small. Only the tool arguments, the returned models, the tool scope, the knowledge
+set and the composer are public; the tools and every service are internal. Umbraco still finds the tools,
+because its type finder reads every type in the assembly. A test holds the list, so a new public type has
+to be added there with a reason.
 
 Definitions live in the concepts tool, not in the system prompt. The always-on grounding carries only
 style, the read-only stance, and a pointer to that tool, because its token cost is paid on every agent

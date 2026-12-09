@@ -174,6 +174,15 @@ types may be created under a node. For `type-create` the `nodeKey` is the parent
 Umbraco's own allowed-child-types configuration rules out come back as "Not applicable", kept separate
 from a permission Deny.
 
+The copilot does not need keys. On a page it has that page's key; anywhere else it passes the page's name
+as `nodeName`, and for a specific user it passes their name, username or email as `user` (so "why can't
+Rita update Blog?" works from a dashboard). An exact match (ignoring case) is used directly. When two pages
+or two people share the name, or only similar names exist, the copilot gets up to ten candidates — with
+where each page sits, or each person's username and email — and asks you which one you mean. Looking a
+user up is a lookup of someone else, so it needs access to the Users section, and it only finds the users
+the Users section would show you. Someone without that access only finds the pages their start nodes let
+them see.
+
 Start nodes are taken into account the same way the base package's Access Viewers do. Umbraco checks them
 before any permission, so when the subject's start nodes do not reach the node (or, for `type-create`, the
 parent), every result comes back as "Blocked (start nodes)" instead of allowed or denied. The answer keeps
@@ -184,6 +193,17 @@ flagged, with a note that users combine the start nodes of all their groups, so 
 the node through another group. A group with no content start node at all, such as the stock "Sensitive
 data" group, is listed apart with a shorter note, since it only adds rights to members who reach the node
 another way. The All Users group has no start nodes and is never blocked.
+
+Two places in the tree have no node to ask about: the top of the content tree and its recycle bin. A
+`place` argument covers them: `root` for "why can't I create at the top of the tree?" (or move, copy,
+publish or sort there; with `type-create`, which document types can be created at the top level), and
+`recycle-bin` for "why can't I empty the recycle bin?" or "why can't I restore this?". As the base
+package documents it, both are checked against the Default permissions row, after the start nodes:
+emptying the recycle bin or deleting from it permanently needs the Delete permission, and restoring an
+item needs Move, plus Read to look up where it came from. Only users whose start nodes include the root
+reach either place, so anyone else gets "Blocked (start nodes)" there, with no fix offered. A
+`recycle-bin` answer lists each action with the permissions it needs and the result. With `place` set,
+any `nodeKey` or `nodeName` is ignored.
 
 Set `suggestFix=true` to get the confirmed fixes described above. The package builds a small,
 case-specific set of candidate changes, simulates each one against its own pure resolver, and returns
@@ -226,7 +246,12 @@ the item or folder instead: the tool takes a `nodeName` and looks it up. An exac
 is used directly. When several nodes share the name, or only similar names exist, the copilot gets up to
 ten candidates with the folder each sits in, and asks you which one you mean. Someone without access to
 the Users section only finds what their Library start nodes let them see, so a name search never reveals
-an item Umbraco hides from them.
+an item Umbraco hides from them. A specific user can be named the same way as on the content tool: by
+name, username or email, as `user`, with the same rules.
+
+`place` works here too, for `aspect=node`: `root` for the top of the Library and `recycle-bin` for the
+Library recycle bin, both checked against the Library's Default permissions row after the Library start
+nodes, so only users with access to the whole Library reach them.
 
 ### `uap_audit_permissions`
 

@@ -1,3 +1,4 @@
+using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Community.AdvancedPermissions.AI.Models;
@@ -13,12 +14,22 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// editor sees in the grid.
 /// </summary>
 /// <param name="startNodes">The base package's start-node service.</param>
-/// <param name="entityService">The Umbraco entity service, used to read a node's materialised path.</param>
-public sealed class StartNodeReachResolver(IStartNodeAccessService startNodes, IEntityService entityService)
+/// <param name="entityService">The Umbraco entity service, used to read a node's materialised path once per call.</param>
+internal sealed class StartNodeReachResolver(IStartNodeAccessService startNodes, IEntityService entityService)
     : IStartNodeReachResolver
 {
     /// <summary>The materialised path of a tree's root.</summary>
     private const string RootPath = "-1";
+
+    /// <summary>
+    /// The content recycle bin's path, from Umbraco's own prefix (<c>-1,-20,</c>). The bin is not a node, so
+    /// it has no entity to look up; classifying this path is what keeps a user whose start nodes do not
+    /// include the root out of it, exactly as Umbraco's <c>HasPathAccess</c> does.
+    /// </summary>
+    private static readonly string ContentRecycleBinPath = Constants.System.RecycleBinContentPathPrefix.TrimEnd(',');
+
+    /// <summary>The Library recycle bin's path, from Umbraco's own prefix (<c>-1,-22,</c>).</summary>
+    private static readonly string LibraryRecycleBinPath = Constants.System.RecycleBinElementPathPrefix.TrimEnd(',');
 
     /// <summary>The viewer's label for an ancestor of a start node (<c>startNodes_badgePathOnly</c>).</summary>
     private const string PathOnlyLabel = StartNodeReach.PathOnlyAccess;
@@ -65,26 +76,65 @@ public sealed class StartNodeReachResolver(IStartNodeAccessService startNodes, I
     /// <summary>A start node set on the user account (<c>startNodes_sourceUser</c>).</summary>
     private const string SetOnUser = "set on the user";
 
+    /// <summary>The object types a content node is looked up as.</summary>
+    private static readonly UmbracoObjectTypes[] ContentObjectTypes = [UmbracoObjectTypes.Document];
+
+    /// <summary>
+    /// The object types a Library node is looked up as: a key may be an item or a folder, and the
+    /// multi-type <c>GetAllPaths</c> overload reads both in one query.
+    /// </summary>
+    private static readonly UmbracoObjectTypes[] LibraryObjectTypes =
+        [UmbracoObjectTypes.Element, UmbracoObjectTypes.ElementContainer];
+
     /// <inheritdoc />
-    public async Task<StartNodeReach?> ForUserAsync(Guid userKey, Guid nodeKey, PermissionDomain domain)
+    public string? GetNodePath(Guid nodeKey, PermissionDomain domain)
     {
+        if (nodeKey == AdvancedPermissionsConstants.VirtualRootNodeKey)
+        {
+            return RootPath;
+        }
+
+        // Each tree's own recycle bin, which is a place rather than a node.
+        if (domain == PermissionDomain.Library
+                ? nodeKey == Constants.System.RecycleBinElementKey
+                : nodeKey == Constants.System.RecycleBinContentKey)
+        {
+            return domain == PermissionDomain.Library ? LibraryRecycleBinPath : ContentRecycleBinPath;
+        }
+
+        var objectTypes = domain == PermissionDomain.Library ? LibraryObjectTypes : ContentObjectTypes;
+
+        // An empty path counts as not found: "cannot tell", never "blocked".
+        return entityService.GetAllPaths(objectTypes, nodeKey).FirstOrDefault()?.Path is { Length: > 0 } path
+            ? path
+            : null;
+    }
+
+    /// <inheritdoc />
+    public async Task<StartNodeReach?> ForUserAsync(Guid userKey, string? nodePath, PermissionDomain domain)
+    {
+        if (nodePath is null)
+        {
+            return null;
+        }
+
         var tree = ToTree(domain);
-        var access = Classify(await startNodes.GetScopeForUserAsync(userKey, tree), nodeKey, domain);
+        var access = Classify(await startNodes.GetScopeForUserAsync(userKey, tree), nodePath);
         return access is { } blocked
             ? Build(blocked.Access, blocked.State, await startNodes.GetForUserAsync(userKey, tree), domain, isGroup: false)
             : null;
     }
 
     /// <inheritdoc />
-    public async Task<StartNodeReach?> ForUserGroupAsync(string userGroupAlias, Guid nodeKey, PermissionDomain domain)
+    public async Task<StartNodeReach?> ForUserGroupAsync(string userGroupAlias, string? nodePath, PermissionDomain domain)
     {
-        if (IsEveryone(userGroupAlias))
+        if (nodePath is null || IsEveryone(userGroupAlias))
         {
             return null;
         }
 
         var tree = ToTree(domain);
-        var access = Classify(await startNodes.GetScopeForUserGroupAsync(userGroupAlias, tree), nodeKey, domain);
+        var access = Classify(await startNodes.GetScopeForUserGroupAsync(userGroupAlias, tree), nodePath);
         return access is { } blocked
             ? Build(blocked.Access, blocked.State, await startNodes.GetForUserGroupAsync(userGroupAlias, tree), domain, isGroup: true)
             : null;
@@ -129,45 +179,18 @@ public sealed class StartNodeReachResolver(IStartNodeAccessService startNodes, I
     /// <see langword="null"/> when the node is reachable or cannot be verified.
     /// </summary>
     /// <param name="scope">The subject's scope; <see langword="null"/> for an unknown subject.</param>
-    /// <param name="nodeKey">The node.</param>
-    /// <param name="domain">The node's tree.</param>
+    /// <param name="nodePath">The node's materialised path.</param>
     /// <returns>The blocking classification, or <see langword="null"/>.</returns>
-    private (StartNodeAccess Access, StartNodeSubjectState State)? Classify(
-        StartNodeScope? scope,
-        Guid nodeKey,
-        PermissionDomain domain)
+    private (StartNodeAccess Access, StartNodeSubjectState State)? Classify(StartNodeScope? scope, string nodePath)
     {
-        if (scope is null || GetPath(nodeKey, domain) is not { } path)
+        if (scope is null)
         {
             return null;
         }
 
-        var access = startNodes.Classify(scope, path);
+        var access = startNodes.Classify(scope, nodePath);
         return access == StartNodeAccess.Accessible ? null : (access, scope.State);
     }
-
-    /// <summary>Reads a node's materialised path; the virtual-root sentinel is the tree root.</summary>
-    /// <param name="nodeKey">The node.</param>
-    /// <param name="domain">The node's tree: documents, or Library elements and folders.</param>
-    /// <returns>The path, or <see langword="null"/> when the node cannot be found.</returns>
-    private string? GetPath(Guid nodeKey, PermissionDomain domain)
-    {
-        if (nodeKey == AdvancedPermissionsConstants.VirtualRootNodeKey)
-        {
-            return RootPath;
-        }
-
-        return domain == PermissionDomain.Library
-            ? PathOf(nodeKey, UmbracoObjectTypes.Element) ?? PathOf(nodeKey, UmbracoObjectTypes.ElementContainer)
-            : PathOf(nodeKey, UmbracoObjectTypes.Document);
-    }
-
-    /// <summary>Reads a node's path under one object type; an empty path counts as not found.</summary>
-    /// <param name="nodeKey">The node.</param>
-    /// <param name="objectType">The object type to look it up as.</param>
-    /// <returns>The path, or <see langword="null"/>.</returns>
-    private string? PathOf(Guid nodeKey, UmbracoObjectTypes objectType) =>
-        entityService.Get(nodeKey, objectType)?.Path is { Length: > 0 } path ? path : null;
 
     /// <summary>Builds the friendly reach for a blocked subject.</summary>
     /// <param name="access">How the node is blocked.</param>

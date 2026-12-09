@@ -22,14 +22,16 @@ public sealed class AdvancedPermissionsAiComposer : IComposer
         builder.Services.AddSingleton<IElementTreeResolver, ElementTreeResolver>();
         builder.Services.AddSingleton<ILibraryElementTypeProvider, LibraryElementTypeProvider>();
 
-        // Registered without a domain, so the resolved instance is bound to the content tree. The
-        // Library tools rebind it themselves with IPermissionPresenter.For(PermissionDomain.Library) —
-        // which is why one registration serves both trees.
-        builder.Services.AddSingleton<IPermissionPresenter, PermissionPresenter>();
+        // The factory, not a presenter: the tools are singletons, and a presenter remembers the user group
+        // and node names it has looked up. Each tool call creates its own, bound to the tree it answers
+        // about, so nothing it remembers outlives the call — and one registration serves both trees.
+        builder.Services.AddSingleton<IPermissionPresenterFactory, PermissionPresenterFactory>();
         builder.Services.AddSingleton<IPermissionRemediationService, PermissionRemediator>();
         builder.Services.AddSingleton<IPermissionLookupGuard, PermissionLookupGuard>();
         builder.Services.AddSingleton<IStartNodeReachResolver, StartNodeReachResolver>();
         builder.Services.AddSingleton<ILibraryItemNameResolver, LibraryItemNameResolver>();
+        builder.Services.AddSingleton<IContentNodeNameResolver, ContentNodeNameResolver>();
+        builder.Services.AddSingleton<IUserNameResolver, UserNameResolver>();
 
         // Append the grounding contributor after Umbraco AI's built-in contributors so the focused
         // entity's type is already in the context's data bag when ours reads it to gate on documents.

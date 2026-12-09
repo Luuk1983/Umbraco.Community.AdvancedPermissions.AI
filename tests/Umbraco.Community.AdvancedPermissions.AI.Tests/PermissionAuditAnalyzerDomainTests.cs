@@ -87,14 +87,6 @@ public sealed class PermissionAuditAnalyzerDomainTests
         Assert.True(HasBroadWriteFinding(
             _sut.Analyze([EveryoneRootAllow(AdvancedPermissionsConstants.VerbRead)], AuditDomain.Library)));
 
-    /// <summary>Omitting the domain keeps the v17 content behaviour, so existing callers are unaffected.</summary>
-    [Fact]
-    public void Analyze_DomainOmitted_DefaultsToContent()
-    {
-        Assert.False(HasBroadWriteFinding(_sut.Analyze([EveryoneRootAllow(AdvancedPermissionsConstants.VerbRead)])));
-        Assert.True(HasBroadWriteFinding(_sut.Analyze([EveryoneRootAllow(AdvancedPermissionsConstants.VerbDelete)])));
-    }
-
     /// <summary>
     /// The domain-independent rules keep working in the Library: a priority override is still surfaced,
     /// and an Allow/Deny clash on one item is still a conflict.

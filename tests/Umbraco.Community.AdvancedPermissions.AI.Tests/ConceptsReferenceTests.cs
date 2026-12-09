@@ -157,4 +157,28 @@ public sealed class ConceptsReferenceTests
     {
         Assert.Contains("Permission editors and viewers", Concepts.HowToChange, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Mirrors the base package's <c>concepts.md</c> paragraph "The Default permissions row" (base
+    /// <c>origin/main</c>, 76aba98, issue #13 here): the row is a virtual root and a baseline, and it also
+    /// covers the top of the content tree and the Library and their recycle bins — top-level actions need
+    /// the permission on the row, emptying or deleting permanently needs Delete, restoring needs Move plus
+    /// Read, and start nodes are still checked first. The last sentence adds what that check means for the
+    /// two places (Umbraco's <c>HasPathAccess</c>, which the base's root and bin checks call): only a user
+    /// whose start nodes include the root reaches them.
+    /// </summary>
+    [Fact]
+    public void Concepts_MentionsRootAndRecycleBin()
+    {
+        var markdown = ConceptsReference.ToMarkdown();
+
+        Assert.Contains("## The Default permissions row", markdown, StringComparison.Ordinal);
+        Assert.Contains("virtual root that sets a baseline", markdown, StringComparison.Ordinal);
+        Assert.Contains("the top of the content tree and of the Library, and their recycle bins", markdown, StringComparison.Ordinal);
+        Assert.Contains("Creating, moving, copying, publishing or sorting at the top level needs that permission on this row", markdown, StringComparison.Ordinal);
+        Assert.Contains("Emptying a recycle bin or deleting from it permanently needs the Delete permission", markdown, StringComparison.Ordinal);
+        Assert.Contains("restoring an item needs the Move permission, plus Read to look up where it came from", markdown, StringComparison.Ordinal);
+        Assert.Contains("Start nodes are still checked first", markdown, StringComparison.Ordinal);
+        Assert.Contains("include the root", markdown, StringComparison.Ordinal);
+    }
 }

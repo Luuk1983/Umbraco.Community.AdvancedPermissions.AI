@@ -13,6 +13,8 @@ using Umbraco.Community.AdvancedPermissions.Abstractions.Constants;
 using Umbraco.Community.AdvancedPermissions.Abstractions.Interfaces;
 using Umbraco.Community.AdvancedPermissions.Abstractions.Models;
 
+using static Umbraco.Community.AdvancedPermissions.AI.Tests.TestGuards;
+
 namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 
 /// <summary>
@@ -53,7 +55,7 @@ public sealed class ExplainAccessTypeCreateTests
     private readonly IUserService _userService = Substitute.For<IUserService>();
 
     /// <summary>The mocked start-node reach resolver; returns null (not blocked) unless a test configures it.</summary>
-    private readonly IStartNodeReachResolver _reach = Substitute.For<IStartNodeReachResolver>();
+    private readonly IStartNodeReachResolver _reach = ReachWithPaths();
 
     /// <summary>A blocking reach, as the resolver would return for a parent outside the start nodes.</summary>
     private static readonly StartNodeReach Blocked = new(
@@ -71,8 +73,8 @@ public sealed class ExplainAccessTypeCreateTests
             .Returns(new PagedModel<IUserGroup>(1, new[] { editors }));
     }
 
-    /// <summary>The presenter under test, wired over the mocked services.</summary>
-    private IPermissionPresenter Presenter => new PermissionPresenter(_userGroupService, _entityService, _contentTypeService);
+    /// <summary>The real presenter factory, wired over the mocked services; the tool builds one presenter per call.</summary>
+    private IPermissionPresenterFactory Presenters => new PermissionPresenterFactory(_entityService, _contentTypeService);
 
     /// <summary>Builds the tool under test over the current mocks.</summary>
     /// <returns>A fresh tool instance.</returns>
@@ -80,7 +82,7 @@ public sealed class ExplainAccessTypeCreateTests
         new(
             _permissions,
             _pathResolver,
-            Presenter,
+            Presenters,
             _userGroupService,
             _securityAccessor,
             _docTypePermissions,
@@ -89,7 +91,9 @@ public sealed class ExplainAccessTypeCreateTests
             _remediation,
             _userService,
             TestGuards.AllowAll(),
-            _reach);
+            _reach,
+            Substitute.For<IContentNodeNameResolver>(),
+            Substitute.For<IUserNameResolver>());
 
     /// <summary>Builds a mocked user group exposing the given alias and display name.</summary>
     /// <param name="alias">The alias the group should report.</param>
@@ -242,7 +246,7 @@ public sealed class ExplainAccessTypeCreateTests
             .Returns(CreatePerm(isAllowed: false, roleAlias, nodeKey));
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
-            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroupAlias: roleAlias, Aspect: ExplainAspect.TypeCreate, ContentTypeKey: ctKey),
+            new ExplainAccessArgs(ExplainSubject.UserGroup, nodeKey, UserGroup: roleAlias, Aspect: ExplainAspect.TypeCreate, ContentTypeKey: ctKey),
             CancellationToken.None);
 
         var verdict = Assert.IsType<TypeCreateVerdict>(result);
@@ -449,7 +453,7 @@ public sealed class ExplainAccessTypeCreateTests
         _docTypePermissions
             .ResolveCreateAsync(userKey, nodeKey, path, Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(allowed);
-        _reach.ForUserAsync(userKey, nodeKey, PermissionDomain.Content).Returns(Blocked);
+        _reach.ForUserAsync(userKey, PathOf(nodeKey), PermissionDomain.Content).Returns(Blocked);
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
             new ExplainAccessArgs(ExplainSubject.CurrentUser, nodeKey, Aspect: ExplainAspect.TypeCreate),
@@ -481,7 +485,7 @@ public sealed class ExplainAccessTypeCreateTests
         _docTypePermissions
             .ResolveCreateAsync(userKey, nodeKey, path, article, Arg.Any<CancellationToken>())
             .Returns(denied);
-        _reach.ForUserAsync(userKey, nodeKey, PermissionDomain.Content).Returns(Blocked);
+        _reach.ForUserAsync(userKey, PathOf(nodeKey), PermissionDomain.Content).Returns(Blocked);
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
             new ExplainAccessArgs(ExplainSubject.CurrentUser, nodeKey, Aspect: ExplainAspect.TypeCreate, ContentTypeKey: article),
@@ -507,7 +511,7 @@ public sealed class ExplainAccessTypeCreateTests
         _docTypePermissions
             .ResolveCreateAsync(userKey, root, Arg.Any<IReadOnlyList<Guid>>(), article, Arg.Any<CancellationToken>())
             .Returns(allowed);
-        _reach.ForUserAsync(userKey, root, PermissionDomain.Content).Returns(Blocked);
+        _reach.ForUserAsync(userKey, PathOf(root), PermissionDomain.Content).Returns(Blocked);
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
             new ExplainAccessArgs(ExplainSubject.CurrentUser, root, Aspect: ExplainAspect.TypeCreate),
@@ -531,7 +535,7 @@ public sealed class ExplainAccessTypeCreateTests
         _docTypePermissions
             .ResolveCreateForRolesAsync(Arg.Any<IReadOnlyList<string>>(), path, article, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(allowed);
-        _reach.ForUserGroupAsync("editors", nodeKey, PermissionDomain.Content).Returns(Blocked);
+        _reach.ForUserGroupAsync("editors", PathOf(nodeKey), PermissionDomain.Content).Returns(Blocked);
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
             new ExplainAccessArgs(ExplainSubject.AllUserGroups, nodeKey, Aspect: ExplainAspect.TypeCreate, ContentTypeKey: article),
@@ -561,7 +565,7 @@ public sealed class ExplainAccessTypeCreateTests
         _docTypePermissions
             .ResolveCreateForRolesAsync(Arg.Any<IReadOnlyList<string>>(), path, article, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(allowed);
-        _reach.ForUserGroupAsync("editors", nodeKey, PermissionDomain.Content).Returns(Blocked with { StartNodes = [] });
+        _reach.ForUserGroupAsync("editors", PathOf(nodeKey), PermissionDomain.Content).Returns(Blocked with { StartNodes = [] });
 
         var result = await ((IAITool)CreateTool()).ExecuteAsync(
             new ExplainAccessArgs(ExplainSubject.AllUserGroups, nodeKey, Aspect: ExplainAspect.TypeCreate, ContentTypeKey: article),
@@ -598,6 +602,6 @@ public sealed class ExplainAccessTypeCreateTests
         var explanation = Assert.IsType<TypeCreateExplanation>(result);
         Assert.Null(explanation.StartNodes);
         Assert.Equal("Allowed", Assert.Single(explanation.DocumentTypes).Result);
-        await _reach.Received(1).ForUserAsync(userKey, nodeKey, PermissionDomain.Content);
+        await _reach.Received(1).ForUserAsync(userKey, PathOf(nodeKey), PermissionDomain.Content);
     }
 }

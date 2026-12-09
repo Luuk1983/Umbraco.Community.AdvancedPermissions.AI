@@ -118,19 +118,6 @@ public sealed class PermissionRemediatorDomainTests
         await AssertNotRead(_elementRepository);
     }
 
-    /// <summary>Omitting the domain keeps the v17 content behaviour, so existing callers are unaffected.</summary>
-    [Fact]
-    public async Task SuggestAsync_DomainOmitted_DefaultsToContent()
-    {
-        SetupDenyOverInheritedAllow(_contentRepository, AdvancedPermissionsConstants.VerbDelete);
-
-        var options = await CreateSut().SuggestAsync(
-            _node, [_root, _node], Roles, AdvancedPermissionsConstants.VerbDelete, PermissionState.Deny);
-
-        Assert.NotEmpty(options);
-        await AssertNotRead(_elementRepository);
-    }
-
     /// <summary>
     /// The simulation semantics carry over intact: a same-node Deny is still not beaten by a plain Allow,
     /// so the Library gets the same two confirmed options — remove the Deny entry, or a Priority Override.

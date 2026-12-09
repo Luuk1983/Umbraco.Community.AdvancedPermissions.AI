@@ -58,9 +58,6 @@ public sealed class AuditPermissionsCreateFilterTests
     /// <summary>The mocked content-type service, backing content-type display names.</summary>
     private readonly IContentTypeService _contentTypeService = Substitute.For<IContentTypeService>();
 
-    /// <summary>The mocked Library tree reader.</summary>
-    private readonly IElementTreeResolver _treeResolver = Substitute.For<IElementTreeResolver>();
-
     /// <summary>Exposes an "Editors" group so roles can be enumerated and named.</summary>
     public AuditPermissionsCreateFilterTests()
     {
@@ -79,9 +76,8 @@ public sealed class AuditPermissionsCreateFilterTests
             _elementRepository,
             _docTypeRepository,
             _analyzer,
-            new PermissionPresenter(_userGroupService, _entityService, _contentTypeService),
+            new PermissionPresenterFactory(_entityService, _contentTypeService),
             _entityService,
-            _treeResolver,
             _userGroupService,
             TestGuards.AllowAll(),
             TestGuards.NeverBlocked());
@@ -128,28 +124,25 @@ public sealed class AuditPermissionsCreateFilterTests
         _contentTypeService.Get(key).Returns(ct);
     }
 
-    /// <summary>Makes the given nodes the whole live content tree, as the whole-configuration sweep reads it.</summary>
-    /// <param name="keys">The live document keys.</param>
+    /// <summary>
+    /// Makes the given nodes the whole content tree: the whole-configuration audit's lookup of the nodes its
+    /// entries sit on finds these and no others.
+    /// </summary>
+    /// <param name="keys">The document keys that exist.</param>
     private void SetupLiveNodes(params Guid[] keys) =>
         _entityService
-            .GetPagedDescendants(
-                UmbracoObjectTypes.Document,
-                Arg.Any<long>(),
-                Arg.Any<int>(),
-                out Arg.Any<long>(),
-                Arg.Any<IQuery<IUmbracoEntity>?>(),
-                Arg.Any<Ordering?>(),
-                Arg.Any<bool>())
-            .Returns(callInfo =>
-            {
-                callInfo[3] = (long)keys.Length;
-                return keys.Select(k =>
+            .GetAll(
+                Arg.Is<IEnumerable<UmbracoObjectTypes>>(t => t.SequenceEqual(new[] { UmbracoObjectTypes.Document })),
+                Arg.Any<Guid[]>())
+            .Returns(callInfo => callInfo.ArgAt<Guid[]>(1)
+                .Where(keys.Contains)
+                .Select(k =>
                 {
                     var entity = Substitute.For<IEntitySlim>();
                     entity.Key.Returns(k);
                     return entity;
-                }).ToArray();
-            });
+                })
+                .ToArray());
 
     /// <summary>
     /// The whole-configuration sweep covers the same nodes in both domains: every live node plus the

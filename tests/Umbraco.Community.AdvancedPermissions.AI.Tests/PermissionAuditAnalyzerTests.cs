@@ -32,7 +32,7 @@ public class PermissionAuditAnalyzerTests
     [Fact]
     public void Analyze_NoEntries_ReturnsEmptyReport()
     {
-        var report = _sut.Analyze([]);
+        var report = _sut.Analyze([], AuditDomain.Content);
         Assert.Empty(report.Findings);
         Assert.Equal(0, report.EntriesAnalyzed);
     }
@@ -48,7 +48,7 @@ public class PermissionAuditAnalyzerTests
                   AdvancedPermissionsConstants.VerbDelete,
                   PermissionState.Allow),
         };
-        var report = _sut.Analyze(entries);
+        var report = _sut.Analyze(entries, AuditDomain.Content);
         Assert.Contains(report.Findings, f => f.RuleId == "everyone-broad-write" && f.Severity == AuditSeverity.Risk);
     }
 
@@ -63,7 +63,7 @@ public class PermissionAuditAnalyzerTests
                   AdvancedPermissionsConstants.VerbRead,
                   PermissionState.Allow),
         };
-        var report = _sut.Analyze(entries);
+        var report = _sut.Analyze(entries, AuditDomain.Content);
         Assert.DoesNotContain(report.Findings, f => f.RuleId == "everyone-broad-write");
     }
 
@@ -77,7 +77,7 @@ public class PermissionAuditAnalyzerTests
             Entry(node, "editors", AdvancedPermissionsConstants.VerbPublish, PermissionState.Allow),
             Entry(node, "editors", AdvancedPermissionsConstants.VerbPublish, PermissionState.Deny),
         };
-        var report = _sut.Analyze(entries);
+        var report = _sut.Analyze(entries, AuditDomain.Content);
         Assert.Contains(report.Findings, f => f.RuleId == "allow-deny-conflict" && f.Severity == AuditSeverity.Warning);
     }
 
@@ -91,7 +91,7 @@ public class PermissionAuditAnalyzerTests
                   AdvancedPermissionsConstants.VerbManagePermissions,
                   PermissionState.Allow, PermissionScope.ThisNodeAndDescendants),
         };
-        var report = _sut.Analyze(entries);
+        var report = _sut.Analyze(entries, AuditDomain.Content);
         Assert.Contains(report.Findings, f => f.RuleId == "manage-permissions-descendants" && f.Severity == AuditSeverity.Risk);
     }
 
@@ -103,7 +103,7 @@ public class PermissionAuditAnalyzerTests
         {
             Entry(Guid.NewGuid(), "editors", AdvancedPermissionsConstants.VerbRead, PermissionState.Allow, priority: true),
         };
-        var report = _sut.Analyze(entries);
+        var report = _sut.Analyze(entries, AuditDomain.Content);
         Assert.Contains(report.Findings, f => f.RuleId == "priority-override" && f.Severity == AuditSeverity.Info);
     }
 
@@ -118,7 +118,7 @@ public class PermissionAuditAnalyzerTests
                   AdvancedPermissionsConstants.EveryoneRoleAlias,
                   AdvancedPermissionsConstants.VerbDelete, PermissionState.Allow),
         };
-        var report = _sut.Analyze(entries);
+        var report = _sut.Analyze(entries, AuditDomain.Content);
         Assert.Equal(AuditSeverity.Risk, report.Findings[0].Severity);
     }
 }

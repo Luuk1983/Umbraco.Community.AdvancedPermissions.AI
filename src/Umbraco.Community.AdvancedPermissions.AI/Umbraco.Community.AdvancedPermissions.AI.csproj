@@ -62,10 +62,12 @@
     <PackageReference Include="Umbraco.Community.AdvancedPermissions" />
   </ItemGroup>
 
-  <!-- Expose internal types (e.g. the assembly marker) to the test project so they can be tested
-       without widening accessibility in the shipped package. -->
+  <!-- Expose the internal services and tools to the test project so they can be tested without widening
+       accessibility in the shipped package. DynamicProxyGenAssembly2 is the assembly NSubstitute (Castle
+       DynamicProxy) emits its substitutes into; it needs to see the internal interfaces to implement them. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Umbraco.Community.AdvancedPermissions.AI.Tests" />
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
   </ItemGroup>
 
   <!-- Sync umbraco-package.json version with the MinVer-derived version at build time. The source

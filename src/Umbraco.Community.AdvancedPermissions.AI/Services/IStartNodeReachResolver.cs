@@ -13,22 +13,44 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// cannot tell (an unknown user or group, or a node whose path cannot be read), so an answer is never
 /// changed on the strength of a restriction that was not verified. The All Users group has no start nodes
 /// of its own and is never blocked.
+/// <para>
+/// The node is passed in as its materialised path, read once per tool call with <see cref="GetNodePath"/>:
+/// a roster checks every user group against the same node, and reading the path again for each group cost
+/// one query per group. A caller that already holds a node's path (a search result does) passes that.
+/// </para>
 /// </remarks>
-public interface IStartNodeReachResolver
+internal interface IStartNodeReachResolver
 {
+    /// <summary>
+    /// Reads a node's materialised path, the form every start-node check takes, in one lookup. A Library
+    /// key may be an item or a folder, so both object types are read in the same query.
+    /// </summary>
+    /// <param name="nodeKey">
+    /// The node; the virtual-root sentinel is the tree root, and the tree's recycle bin key
+    /// (<c>Constants.System.RecycleBinContentKey</c> / <c>RecycleBinElementKey</c>) is its recycle bin.
+    /// Neither is a node, so neither needs a lookup.
+    /// </param>
+    /// <param name="domain">Which tree the node is in.</param>
+    /// <returns>
+    /// The path (<c>-1</c> for the virtual root, Umbraco's <c>-1,-20</c> / <c>-1,-22</c> for the content /
+    /// Library recycle bin), or <see langword="null"/> when the node cannot be found.
+    /// <see langword="null"/> means "cannot tell", which the checks below never report as blocked.
+    /// </returns>
+    string? GetNodePath(Guid nodeKey, PermissionDomain domain);
+
     /// <summary>Whether a user's combined start nodes block them from a node.</summary>
     /// <param name="userKey">The user.</param>
-    /// <param name="nodeKey">The node; the virtual-root sentinel is the tree root.</param>
+    /// <param name="nodePath">The node's path from <see cref="GetNodePath"/>; <see langword="null"/> is never blocked.</param>
     /// <param name="domain">Which tree the node is in, and so which start nodes apply.</param>
     /// <returns>Why the user is blocked, or <see langword="null"/>.</returns>
-    Task<StartNodeReach?> ForUserAsync(Guid userKey, Guid nodeKey, PermissionDomain domain);
+    Task<StartNodeReach?> ForUserAsync(Guid userKey, string? nodePath, PermissionDomain domain);
 
     /// <summary>Whether one user group's own start node blocks it from a node.</summary>
     /// <param name="userGroupAlias">The user group alias.</param>
-    /// <param name="nodeKey">The node; the virtual-root sentinel is the tree root.</param>
+    /// <param name="nodePath">The node's path from <see cref="GetNodePath"/>; <see langword="null"/> is never blocked.</param>
     /// <param name="domain">Which tree the node is in, and so which start nodes apply.</param>
     /// <returns>Why the group is blocked, or <see langword="null"/>.</returns>
-    Task<StartNodeReach?> ForUserGroupAsync(string userGroupAlias, Guid nodeKey, PermissionDomain domain);
+    Task<StartNodeReach?> ForUserGroupAsync(string userGroupAlias, string? nodePath, PermissionDomain domain);
 
     /// <summary>
     /// Whether a subject can create anything in the Library at all. Library creation is section-wide, so

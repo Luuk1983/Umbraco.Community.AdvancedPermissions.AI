@@ -14,7 +14,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 /// Knowing the kind is what lets the copilot say "not applicable" instead of a misleading "denied".
 /// </para>
 /// </remarks>
-public enum LibraryNodeKind
+internal enum LibraryNodeKind
 {
     /// <summary>
     /// The key could not be found in the Library tree, so no applicability judgement can be made. The

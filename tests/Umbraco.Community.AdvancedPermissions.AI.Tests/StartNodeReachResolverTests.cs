@@ -35,9 +35,10 @@ public sealed class StartNodeReachResolverTests
     /// <summary>Registers <see cref="Node"/> as a content node with <see cref="NodePath"/>.</summary>
     public StartNodeReachResolverTests()
     {
-        var entity = Substitute.For<IEntitySlim>();
-        entity.Path.Returns(NodePath);
-        _entityService.Get(Node, UmbracoObjectTypes.Document).Returns(entity);
+        _entityService.GetAllPaths(
+                Arg.Is<IEnumerable<UmbracoObjectTypes>>(t => t.SequenceEqual(new[] { UmbracoObjectTypes.Document })),
+                Arg.Is<Guid[]>(k => k.Length == 1 && k[0] == Node))
+            .Returns([new TreeEntityPath { Id = 1063, Key = Node, Path = NodePath }]);
     }
 
     /// <summary>Builds the resolver under test.</summary>
@@ -82,7 +83,7 @@ public sealed class StartNodeReachResolverTests
     {
         SetupUser(Scope(StartNodeSubjectState.Restricted), StartNodeAccess.Accessible);
 
-        Assert.Null(await CreateResolver().ForUserAsync(_user, Node, PermissionDomain.Content));
+        Assert.Null(await CreateResolver().ForUserAsync(_user, NodePath, PermissionDomain.Content));
     }
 
     /// <summary>An ancestor of a start node is "Browse only", with the start nodes in effect and who set them.</summary>
@@ -91,7 +92,7 @@ public sealed class StartNodeReachResolverTests
     {
         SetupUser(Scope(StartNodeSubjectState.Restricted), StartNodeAccess.PathOnly);
 
-        var reach = await CreateResolver().ForUserAsync(_user, Node, PermissionDomain.Content);
+        var reach = await CreateResolver().ForUserAsync(_user, NodePath, PermissionDomain.Content);
 
         Assert.NotNull(reach);
         Assert.Equal("Browse only (start nodes)", reach.Access);
@@ -110,7 +111,7 @@ public sealed class StartNodeReachResolverTests
     {
         SetupUser(Scope(StartNodeSubjectState.Restricted), StartNodeAccess.NotVisible);
 
-        var reach = await CreateResolver().ForUserAsync(_user, Node, PermissionDomain.Content);
+        var reach = await CreateResolver().ForUserAsync(_user, NodePath, PermissionDomain.Content);
 
         Assert.Equal("Not visible (start nodes)", reach!.Access);
         Assert.Equal("Outside every start node, so Umbraco hides it from the tree.", reach.Explanation);
@@ -122,7 +123,7 @@ public sealed class StartNodeReachResolverTests
     {
         SetupUser(Scope(StartNodeSubjectState.NoAccess), StartNodeAccess.NotVisible);
 
-        var reach = await CreateResolver().ForUserAsync(_user, Node, PermissionDomain.Content);
+        var reach = await CreateResolver().ForUserAsync(_user, NodePath, PermissionDomain.Content);
 
         Assert.Equal("This user has no start nodes, so they can't reach any content. Every node is blocked.", reach!.Explanation);
     }
@@ -132,7 +133,7 @@ public sealed class StartNodeReachResolverTests
     public async Task ForUserGroup_Everyone_ReturnsNull()
     {
         var reach = await CreateResolver().ForUserGroupAsync(
-            AdvancedPermissionsConstants.EveryoneRoleAlias, Node, PermissionDomain.Content);
+            AdvancedPermissionsConstants.EveryoneRoleAlias, NodePath, PermissionDomain.Content);
 
         Assert.Null(reach);
         Assert.Empty(_startNodes.ReceivedCalls());
@@ -147,7 +148,7 @@ public sealed class StartNodeReachResolverTests
         _startNodes.Classify(scope, NodePath).Returns(StartNodeAccess.NotVisible);
         _startNodes.GetForUserGroupAsync("editors", StartNodeTree.Content).Returns(NewsSnapshot());
 
-        var reach = await CreateResolver().ForUserGroupAsync("editors", Node, PermissionDomain.Content);
+        var reach = await CreateResolver().ForUserGroupAsync("editors", NodePath, PermissionDomain.Content);
 
         Assert.Equal(
             "Users get the combined start nodes of all their groups, so ask about a specific user to see the real result.",
@@ -160,60 +161,109 @@ public sealed class StartNodeReachResolverTests
     {
         _startNodes.GetScopeForUserAsync(_user, StartNodeTree.Content).Returns((StartNodeScope?)null);
 
-        Assert.Null(await CreateResolver().ForUserAsync(_user, Node, PermissionDomain.Content));
+        Assert.Null(await CreateResolver().ForUserAsync(_user, NodePath, PermissionDomain.Content));
     }
 
-    /// <summary>The virtual root (the Default permissions row, or creating at the root) is classified as <c>-1</c>.</summary>
+    /// <summary>The virtual root (the Default permissions row, or creating at the root) is the tree root, <c>-1</c>, with no lookup.</summary>
+    /// <param name="domain">The tree, by name: <see cref="PermissionDomain"/> is internal, and a public test method cannot take it.</param>
+    [Theory]
+    [InlineData(nameof(PermissionDomain.Content))]
+    [InlineData(nameof(PermissionDomain.Library))]
+    public void GetNodePath_VirtualRoot_IsMinusOne(string domain)
+    {
+        Assert.Equal("-1", CreateResolver().GetNodePath(AdvancedPermissionsConstants.VirtualRootNodeKey, Enum.Parse<PermissionDomain>(domain)));
+        Assert.Empty(_entityService.ReceivedCalls());
+    }
+
+    /// <summary>
+    /// Each tree's recycle bin has Umbraco's own path (content <c>-1,-20</c>, Library <c>-1,-22</c>), with no
+    /// lookup: the bin is not a node. Classifying that path is what keeps a user whose start nodes do not
+    /// include the root out of the bin, exactly as Umbraco's <c>HasPathAccess</c> does.
+    /// </summary>
+    [Fact]
+    public void GetNodePath_RecycleBin_IsUmbracosBinPath()
+    {
+        var resolver = CreateResolver();
+
+        Assert.Equal("-1,-20", resolver.GetNodePath(Umbraco.Cms.Core.Constants.System.RecycleBinContentKey, PermissionDomain.Content));
+        Assert.Equal("-1,-22", resolver.GetNodePath(Umbraco.Cms.Core.Constants.System.RecycleBinElementKey, PermissionDomain.Library));
+        Assert.Empty(_entityService.ReceivedCalls());
+    }
+
+    /// <summary>A content node's path is read in one lookup.</summary>
+    [Fact]
+    public void GetNodePath_Content_ReadsItsPath()
+    {
+        Assert.Equal(NodePath, CreateResolver().GetNodePath(Node, PermissionDomain.Content));
+        Assert.Single(_entityService.ReceivedCalls());
+    }
+
+    /// <summary>
+    /// A Library key may be an item or a folder; both are read in ONE lookup, through the multi-type
+    /// overload, rather than trying one object type and then the other.
+    /// </summary>
+    [Fact]
+    public void GetNodePath_LibraryFolder_OneQuery()
+    {
+        var folder = Guid.NewGuid();
+        _entityService.GetAllPaths(
+                Arg.Is<IEnumerable<UmbracoObjectTypes>>(t =>
+                    t.Contains(UmbracoObjectTypes.Element) && t.Contains(UmbracoObjectTypes.ElementContainer)),
+                Arg.Is<Guid[]>(k => k.Length == 1 && k[0] == folder))
+            .Returns([new TreeEntityPath { Id = 4100, Key = folder, Path = "-1,4100" }]);
+
+        Assert.Equal("-1,4100", CreateResolver().GetNodePath(folder, PermissionDomain.Library));
+        Assert.Single(_entityService.ReceivedCalls());
+    }
+
+    /// <summary>A node that cannot be found, or has no path, gives <see langword="null"/>: cannot tell.</summary>
+    [Fact]
+    public void GetNodePath_Unknown_IsNull()
+    {
+        var blank = Guid.NewGuid();
+        _entityService.GetAllPaths(Arg.Any<IEnumerable<UmbracoObjectTypes>>(), Arg.Is<Guid[]>(k => k.Contains(blank)))
+            .Returns([new TreeEntityPath { Id = 5, Key = blank, Path = string.Empty }]);
+
+        Assert.Null(CreateResolver().GetNodePath(Guid.NewGuid(), PermissionDomain.Content));
+        Assert.Null(CreateResolver().GetNodePath(blank, PermissionDomain.Library));
+    }
+
+    /// <summary>The virtual root's path is classified like any other.</summary>
     [Fact]
     public async Task VirtualRoot_ClassifiesPathMinusOne()
     {
         SetupUser(Scope(StartNodeSubjectState.Restricted), StartNodeAccess.PathOnly);
 
-        var reach = await CreateResolver().ForUserAsync(_user, AdvancedPermissionsConstants.VirtualRootNodeKey, PermissionDomain.Content);
+        var reach = await CreateResolver().ForUserAsync(_user, "-1", PermissionDomain.Content);
 
         Assert.NotNull(reach);
         _startNodes.Received(1).Classify(Arg.Any<StartNodeScope>(), "-1");
     }
 
-    /// <summary>A node whose path cannot be read is not claimed as blocked.</summary>
+    /// <summary>A node whose path could not be read is never claimed as blocked, for a user or a user group.</summary>
     [Fact]
     public async Task UnresolvableNode_ReturnsNull()
     {
         SetupUser(Scope(StartNodeSubjectState.Restricted), StartNodeAccess.NotVisible);
+        _startNodes.GetScopeForUserGroupAsync("editors", StartNodeTree.Content).Returns(Scope(StartNodeSubjectState.Restricted));
 
-        Assert.Null(await CreateResolver().ForUserAsync(_user, Guid.NewGuid(), PermissionDomain.Content));
+        Assert.Null(await CreateResolver().ForUserAsync(_user, null, PermissionDomain.Content));
+        Assert.Null(await CreateResolver().ForUserGroupAsync("editors", null, PermissionDomain.Content));
+        _startNodes.DidNotReceiveWithAnyArgs().Classify(default!, default!);
     }
 
-    /// <summary>The Library reads the Library's start nodes, finds element paths, and uses the Library wording.</summary>
+    /// <summary>The Library reads the Library's start nodes and uses the Library wording.</summary>
     [Fact]
     public async Task Library_UsesLibraryTreeAndCopy()
     {
-        var item = Guid.NewGuid();
-        var entity = Substitute.For<IEntitySlim>();
-        entity.Path.Returns("-1,4000");
-        _entityService.Get(item, UmbracoObjectTypes.Element).Returns(entity);
         SetupUser(Scope(StartNodeSubjectState.Restricted, StartNodeTree.Library), StartNodeAccess.NotVisible, StartNodeTree.Library);
 
-        var reach = await CreateResolver().ForUserAsync(_user, item, PermissionDomain.Library);
+        var reach = await CreateResolver().ForUserAsync(_user, "-1,4000", PermissionDomain.Library);
 
         Assert.NotNull(reach);
         Assert.StartsWith("Library start nodes", reach.HowToFix);
         _startNodes.Received(1).Classify(Arg.Any<StartNodeScope>(), "-1,4000");
         await _startNodes.DidNotReceive().GetScopeForUserAsync(_user, StartNodeTree.Content);
-    }
-
-    /// <summary>A Library folder's path is found under the element-container object type.</summary>
-    [Fact]
-    public async Task Library_Folder_PathFromElementContainer()
-    {
-        var folder = Guid.NewGuid();
-        var entity = Substitute.For<IEntitySlim>();
-        entity.Path.Returns("-1,4100");
-        _entityService.Get(folder, UmbracoObjectTypes.ElementContainer).Returns(entity);
-        SetupUser(Scope(StartNodeSubjectState.Restricted, StartNodeTree.Library), StartNodeAccess.NotVisible, StartNodeTree.Library);
-
-        Assert.NotNull(await CreateResolver().ForUserAsync(_user, folder, PermissionDomain.Library));
-        _startNodes.Received(1).Classify(Arg.Any<StartNodeScope>(), "-1,4100");
     }
 
     /// <summary>Library creation is section-wide: a subject with any Library start node can create inside it.</summary>

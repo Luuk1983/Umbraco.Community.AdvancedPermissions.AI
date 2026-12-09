@@ -9,7 +9,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// management API controllers so the permission resolver receives an identically-shaped path.
 /// </summary>
 /// <param name="entityService">The Umbraco entity service used to read materialized paths and map ids to keys.</param>
-public sealed class ContentPathResolver(IEntityService entityService) : IContentPathResolver
+internal sealed class ContentPathResolver(IEntityService entityService) : IContentPathResolver
 {
     /// <inheritdoc />
     public IReadOnlyList<Guid> GetPathFromRoot(Guid nodeKey)

@@ -16,6 +16,11 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 /// <param name="EntryAnatomy">What a single entry is made of, answering "what are Allow and Deny entries?".</param>
 /// <param name="Precedence">The order in which competing entries are resolved.</param>
 /// <param name="Scopes">The three scopes and what each one actually reaches.</param>
+/// <param name="DefaultRow">
+/// The Default permissions row: a baseline for the whole tree, and the row that decides the places with no
+/// node to set an entry on — the top of the content tree and of the Library, and their recycle bins. Mirrors
+/// the base package's <c>concepts.md</c> "The Default permissions row" section.
+/// </param>
 /// <param name="PriorityOverride">What Priority Override is, and what it is not.</param>
 /// <param name="InsertOptions">How document-type creation differs from node permissions.</param>
 /// <param name="StartNodes">
@@ -29,6 +34,7 @@ internal sealed record PermissionConcepts(
     string EntryAnatomy,
     string Precedence,
     string Scopes,
+    string DefaultRow,
     string PriorityOverride,
     string InsertOptions,
     string StartNodes,

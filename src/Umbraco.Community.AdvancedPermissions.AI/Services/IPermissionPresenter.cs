@@ -9,29 +9,23 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// sees human-readable text and never parrots code identifiers such as <c>$everyone</c>,
 /// <c>Umb.Document.Delete</c>, <c>ThisNodeOnly</c>, or a raw node GUID back to an editor.
 /// </summary>
-public interface IPermissionPresenter
+/// <remarks>
+/// A presenter serves <b>one tool call</b>: <see cref="IPermissionPresenterFactory.Create"/> binds it to one
+/// <see cref="PermissionDomain"/> and one snapshot of the user groups, and it remembers the node names it
+/// has looked up for as long as it lives. Never keep one beyond the call, or renamed user groups and nodes
+/// keep their old names.
+/// </remarks>
+internal interface IPermissionPresenter
 {
     /// <summary>
-    /// Returns a presenter bound to the given permission domain, so node keys are resolved against the
-    /// right tree and the virtual-root sentinel gets the right label.
+    /// Hands the presenter node names the caller already holds, so naming those nodes needs no lookup.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Node-name resolution is the only genuinely domain-dependent behaviour here, but it is reached from
-    /// most of the other methods via the reasoning chain. Binding the domain once therefore keeps all nine
-    /// signatures — and every existing call site — unchanged; the alternative was threading a
-    /// <see cref="PermissionDomain"/> argument through the lot of them.
-    /// </para>
-    /// <para>
-    /// The default, unbound presenter is <see cref="PermissionDomain.Content"/>, so a caller that predates
-    /// the Library (or simply does not care) behaves exactly as it did in v17. Binding is cheap — the
-    /// result is a new instance over the same injected services — and calling it with the already-bound
-    /// domain is a no-op.
-    /// </para>
+    /// For names that came for free with a lookup the caller had to make anyway. A blank name is ignored,
+    /// so the node is still looked up (or labelled generically) when it is named.
     /// </remarks>
-    /// <param name="domain">The permission tree the returned presenter should resolve against.</param>
-    /// <returns>A presenter bound to <paramref name="domain"/>.</returns>
-    IPermissionPresenter For(PermissionDomain domain);
+    /// <param name="nodes">The node keys with their names.</param>
+    void RememberNames(IEnumerable<(Guid Key, string Name)> nodes);
 
     /// <summary>
     /// Resolves a role alias to its display name: the special "All Users" label for the
@@ -73,9 +67,11 @@ public interface IPermissionPresenter
     /// </summary>
     /// <remarks>
     /// Which tree the key is looked up in depends on the bound <see cref="PermissionDomain"/> — see
-    /// <see cref="For(PermissionDomain)"/>. In the Library domain the key may be either an element or an
-    /// element folder, so both object types are tried; and the sentinel is labelled for its own tree
-    /// ("Default permissions" or "Default permissions (Library)"), never the other tree's.
+    /// <see cref="IPermissionPresenterFactory.Create"/>. In the Library domain the key may be either an
+    /// element or an element folder, so both object types are tried; and the sentinel is labelled for its own
+    /// tree ("Default permissions" or "Default permissions (Library)"), never the other tree's. Each key is
+    /// looked up once per presenter and remembered, because one answer names the same few nodes in every
+    /// reasoning line.
     /// </remarks>
     /// <param name="nodeKey">The content node, Library element, or element folder key.</param>
     /// <returns>The friendly node name.</returns>

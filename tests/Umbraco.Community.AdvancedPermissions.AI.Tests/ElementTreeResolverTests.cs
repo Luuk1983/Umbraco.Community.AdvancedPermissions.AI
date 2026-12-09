@@ -16,9 +16,9 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Tests;
 /// are the reason this is a separate resolver rather than a parameter on the content one:
 /// <list type="bullet">
 /// <item><description>
-/// The target key may be either an element or an element folder, so the path lookup tries
-/// <see cref="UmbracoObjectTypes.Element"/> first and falls back to
-/// <see cref="UmbracoObjectTypes.ElementContainer"/>.
+/// The target key may be either an element or an element folder, so the path lookup covers both
+/// <see cref="UmbracoObjectTypes.Element"/> and <see cref="UmbracoObjectTypes.ElementContainer"/>, in one
+/// query through the multi-object-type <c>GetAllPaths</c> overload.
 /// </description></item>
 /// <item><description>
 /// A single Library path may contain ids of <i>both</i> object types, so id-to-key mapping must use the
@@ -69,6 +69,20 @@ public sealed class ElementTreeResolverTests
             .Returns(entities);
 
     /// <summary>
+    /// Stubs the path lookup for a Library key, through the multi-object-type overload that reads items and
+    /// folders in one query.
+    /// </summary>
+    /// <param name="target">The key looked up.</param>
+    /// <param name="paths">What the lookup returns.</param>
+    private void SetupPath(Guid target, TreeEntityPath[] paths) =>
+        _entityService
+            .GetAllPaths(
+                Arg.Is<IEnumerable<UmbracoObjectTypes>>(t =>
+                    t.Contains(UmbracoObjectTypes.Element) && t.Contains(UmbracoObjectTypes.ElementContainer)),
+                Arg.Is<Guid[]>(k => k.Length == 1 && k[0] == target))
+            .Returns(paths);
+
+    /// <summary>
     /// Happy path for an element: the path is found under <see cref="UmbracoObjectTypes.Element"/>, the
     /// <c>-1</c> sentinel is dropped, and the keys come back root-first, target-last.
     /// </summary>
@@ -79,7 +93,7 @@ public sealed class ElementTreeResolverTests
         var keyFolder = Guid.NewGuid();
         var keyTarget = Guid.NewGuid();
 
-        _entityService.GetAllPaths(UmbracoObjectTypes.Element, target).Returns([Path("-1,1001,1002")]);
+        SetupPath(target, [Path("-1,1001,1002")]);
         SetupIdToKeyLookup(StubEntity(1001, keyFolder), StubEntity(1002, keyTarget));
 
         var result = _sut.GetPathFromRoot(target);
@@ -88,22 +102,45 @@ public sealed class ElementTreeResolverTests
     }
 
     /// <summary>
-    /// A folder key is not found under <see cref="UmbracoObjectTypes.Element"/>, so the resolver must fall
-    /// back to <see cref="UmbracoObjectTypes.ElementContainer"/> rather than giving up.
+    /// A folder key is found too: the lookup covers <see cref="UmbracoObjectTypes.ElementContainer"/> as
+    /// well as <see cref="UmbracoObjectTypes.Element"/>, rather than giving up on a key that is not an item.
     /// </summary>
     [Fact]
-    public void GetPathFromRoot_ForFolder_FallsBackToElementContainerLookup()
+    public void GetPathFromRoot_ForFolder_IsFoundByTheSameLookup()
+    {
+        var target = Guid.NewGuid();
+        var keyTarget = Guid.NewGuid();
+
+        SetupPath(target, [Path("-1,1001")]);
+        SetupIdToKeyLookup(StubEntity(1001, keyTarget));
+
+        var result = _sut.GetPathFromRoot(target);
+
+        Assert.Equal([keyTarget], result);
+    }
+
+    /// <summary>
+    /// A key may be an item or a folder, and Umbraco reads both object types' paths in one query. Probing
+    /// them one after the other cost a second query for every folder.
+    /// </summary>
+    [Fact]
+    public void LibraryPath_OneQuery()
     {
         var target = Guid.NewGuid();
         var keyTarget = Guid.NewGuid();
 
         _entityService.GetAllPaths(UmbracoObjectTypes.Element, target).Returns([]);
         _entityService.GetAllPaths(UmbracoObjectTypes.ElementContainer, target).Returns([Path("-1,1001")]);
+        _entityService
+            .GetAllPaths(
+                Arg.Is<IEnumerable<UmbracoObjectTypes>>(t =>
+                    t.Contains(UmbracoObjectTypes.Element) && t.Contains(UmbracoObjectTypes.ElementContainer)),
+                Arg.Is<Guid[]>(k => k.Length == 1 && k[0] == target))
+            .Returns([Path("-1,1001")]);
         SetupIdToKeyLookup(StubEntity(1001, keyTarget));
 
-        var result = _sut.GetPathFromRoot(target);
-
-        Assert.Equal([keyTarget], result);
+        Assert.Equal([keyTarget], _sut.GetPathFromRoot(target));
+        Assert.Single(_entityService.ReceivedCalls(), c => c.GetMethodInfo().Name == nameof(IEntityService.GetAllPaths));
     }
 
     /// <summary>
@@ -119,7 +156,7 @@ public sealed class ElementTreeResolverTests
         var keySubFolder = Guid.NewGuid();
         var keyElement = Guid.NewGuid();
 
-        _entityService.GetAllPaths(UmbracoObjectTypes.Element, target).Returns([Path("-1,1001,1002,1003")]);
+        SetupPath(target, [Path("-1,1001,1002,1003")]);
         SetupIdToKeyLookup(
             StubEntity(1001, keyFolder),
             StubEntity(1002, keySubFolder),
@@ -142,8 +179,7 @@ public sealed class ElementTreeResolverTests
     {
         var target = Guid.NewGuid();
 
-        _entityService.GetAllPaths(UmbracoObjectTypes.Element, target).Returns([]);
-        _entityService.GetAllPaths(UmbracoObjectTypes.ElementContainer, target).Returns([]);
+        SetupPath(target, []);
 
         Assert.Empty(_sut.GetPathFromRoot(target));
     }
@@ -157,7 +193,7 @@ public sealed class ElementTreeResolverTests
     {
         var target = Guid.NewGuid();
 
-        _entityService.GetAllPaths(UmbracoObjectTypes.Element, target).Returns([Path("-1")]);
+        SetupPath(target, [Path("-1")]);
         SetupIdToKeyLookup();
 
         Assert.Empty(_sut.GetPathFromRoot(target));
@@ -173,7 +209,7 @@ public sealed class ElementTreeResolverTests
         var target = Guid.NewGuid();
         var keyTarget = Guid.NewGuid();
 
-        _entityService.GetAllPaths(UmbracoObjectTypes.Element, target).Returns([Path("-1,1001,1002")]);
+        SetupPath(target, [Path("-1,1001,1002")]);
         SetupIdToKeyLookup(StubEntity(1002, keyTarget));
 
         Assert.Equal([keyTarget], _sut.GetPathFromRoot(target));

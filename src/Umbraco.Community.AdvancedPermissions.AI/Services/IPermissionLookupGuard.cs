@@ -6,7 +6,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// Users-section access so that a backoffice user cannot inspect another user's permissions. The copilot
 /// tools call the permission services directly, so they must apply the same gate themselves.
 /// </summary>
-public interface IPermissionLookupGuard
+internal interface IPermissionLookupGuard
 {
     /// <summary>
     /// Whether the current user may inspect other users, user groups, or the stored configuration.

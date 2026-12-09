@@ -26,7 +26,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// not in effect.
 /// </para>
 /// </remarks>
-public static class LibraryVerbApplicability
+internal static class LibraryVerbApplicability
 {
     /// <summary>
     /// The item-only permissions. A folder is a container, not a piece of content, so these apply only to

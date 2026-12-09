@@ -9,7 +9,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// <c>AuthorizationPolicies.SectionAccessUsers</c> policy on its viewer endpoints.
 /// </summary>
 /// <param name="backOfficeSecurityAccessor">Accessor for the current backoffice user.</param>
-public sealed class PermissionLookupGuard(IBackOfficeSecurityAccessor backOfficeSecurityAccessor) : IPermissionLookupGuard
+internal sealed class PermissionLookupGuard(IBackOfficeSecurityAccessor backOfficeSecurityAccessor) : IPermissionLookupGuard
 {
     /// <summary>
     /// The error the explain tools return when the gate refuses a lookup of someone else. Shared so both

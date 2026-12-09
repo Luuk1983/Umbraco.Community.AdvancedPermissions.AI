@@ -150,7 +150,7 @@ public sealed class AdvancedPermissionsKnowledgeSetTests
         var editors = EditorsReference.ToMarkdown();
 
         Assert.StartsWith("# Permission concepts", concepts, StringComparison.Ordinal);
-        Assert.Equal(8, Lines(concepts).Count(l => l.StartsWith("## ", StringComparison.Ordinal)));
+        Assert.Equal(9, Lines(concepts).Count(l => l.StartsWith("## ", StringComparison.Ordinal)));
 
         Assert.StartsWith("# Permission editors and viewers", editors, StringComparison.Ordinal);
         Assert.All(
