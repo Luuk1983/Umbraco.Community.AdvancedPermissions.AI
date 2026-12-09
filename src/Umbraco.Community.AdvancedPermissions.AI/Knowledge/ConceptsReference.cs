@@ -134,9 +134,9 @@ internal static class ConceptsReference
             "section under 'Assign access'. Managing Document Blueprints (the 'Document Blueprints' tree in the " +
             "Library section) is set with 'Select document blueprint start node' or 'Allow access to all document " +
             "blueprints'. Which languages a user may edit is set under 'Languages' ('Allow access to all " +
-            "languages'), and editing content shared across languages with 'Allow editing shared content'. This " +
-            "reference does not describe how those settings work: name the setting, and say that an administrator " +
-            "can change it.");
+            "languages'), and editing content shared across languages with 'Allow editing shared content'. Name the " +
+            "setting and say that an administrator can change it on the user group; how a setting behaves is " +
+            "explained in Umbraco's own documentation.");
 
     /// <summary>
     /// Renders <see cref="Content"/> as the markdown the model reads: a title, then one heading per

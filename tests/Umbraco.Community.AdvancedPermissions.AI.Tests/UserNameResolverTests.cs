@@ -167,21 +167,69 @@ public sealed class UserNameResolverTests
     }
 
     /// <summary>
-    /// With no exact match, users with a similar name are offered as candidates — even a single one is
-    /// offered, not assumed.
+    /// Live check 2026-12-09: "Why can't Rita update Blog?" with only "Rita Restricted" on the site came back
+    /// as one candidate to confirm. An editor names a colleague by first name, so one user whose name holds
+    /// the asked name as a whole word is that user.
+    /// </summary>
+    [Fact]
+    public async Task FirstName_OneUserHasIt_ReturnsTheKey()
+    {
+        var rita = User("Rita Jansen", "rjansen", "rita@example.com");
+        FilterFinds("Rita", rita);
+
+        var lookup = await CreateResolver().ResolveAsync("rita");
+
+        Assert.Equal(rita.Key, lookup.UserKey);
+        Assert.Null(lookup.Candidates);
+        Assert.Null(lookup.Error);
+    }
+
+    /// <summary>Two users who both have the first name are never guessed between.</summary>
+    [Fact]
+    public async Task FirstName_TwoUsersHaveIt_ReturnCandidates()
+    {
+        var jansen = User("Rita Jansen", "rjansen", "rita.jansen@example.com");
+        var devries = User("Rita de Vries", "rdevries", "rita.devries@example.com");
+        FilterFinds("Rita", jansen, devries);
+
+        var lookup = await CreateResolver().ResolveAsync("Rita");
+
+        Assert.Null(lookup.UserKey);
+        Assert.NotNull(lookup.Candidates);
+        Assert.StartsWith("Several users have 'Rita' in their name.", lookup.Candidates.Message, StringComparison.Ordinal);
+        Assert.Equal([jansen.Key, devries.Key], lookup.Candidates.Candidates.Select(c => c.UserKey));
+    }
+
+    /// <summary>
+    /// Only a whole word counts: "Margarita" is not "Rita", so the one whole-word match is used and the
+    /// partial one does not make it ambiguous.
+    /// </summary>
+    [Fact]
+    public async Task FirstName_PartOfAnotherWord_DoesNotCount()
+    {
+        var rita = User("Rita Jansen", "rjansen", "rita@example.com");
+        var margarita = User("Margarita Smit", "msmit", "margarita@example.com");
+        FilterFinds("Rita", margarita, rita);
+
+        Assert.Equal(rita.Key, (await CreateResolver().ResolveAsync("Rita")).UserKey);
+    }
+
+    /// <summary>
+    /// With no exact and no whole-word match, users with a similar name are offered as candidates — even a
+    /// single one is offered, not assumed.
     /// </summary>
     [Fact]
     public async Task SimilarOnly_ReturnCandidates()
     {
-        var rita = User("Rita Jansen", "rjansen", "rita@example.com");
-        FilterFinds("Rita", rita);
+        var margarita = User("Margarita Smit", "msmit", "margarita@example.com");
+        FilterFinds("Rita", margarita);
 
         var lookup = await CreateResolver().ResolveAsync("Rita");
 
         Assert.Null(lookup.UserKey);
         Assert.NotNull(lookup.Candidates);
         Assert.StartsWith("There is no user called 'Rita'.", lookup.Candidates.Message, StringComparison.Ordinal);
-        Assert.Equal([rita.Key], lookup.Candidates.Candidates.Select(c => c.UserKey));
+        Assert.Equal([margarita.Key], lookup.Candidates.Candidates.Select(c => c.UserKey));
     }
 
     /// <summary>A vague name never lists more than <see cref="UserCandidates.MaxCandidates"/> users.</summary>

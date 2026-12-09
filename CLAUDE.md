@@ -272,7 +272,10 @@ the same MinVer value, so the two never drift. The committed source keeps a `0.0
     nodes dropped before counting; an asker without the Users section only matches what their content start
     nodes don't hide, read off each search result's own `Path`.
   - `UserNameResolver` matches name, username or email; several exact (two "Rita"s) or only similar →
-    `UserCandidates` (name, username, email), never the first match. **Refused without the Users section**
+    `UserCandidates` (name, username, email), never the first match. Between those two steps, a first name
+    counts (live check 2026-12-09: "Rita" for the only "Rita Restricted" cost a confirmation round trip): ONE
+    user whose name holds the text as a whole word is that user ("Margarita" is not "Rita"); two or more are
+    candidates. Content and Library node names keep the stricter exact-or-candidates rule. **Refused without the Users section**
     with `PermissionLookupGuard.OtherSubjectRefusal`, before anything is read (existence is already a lookup
     of others). It searches through `IUserService.FilterAsync` **as the asker**, so Umbraco's own Users-section
     visibility applies (only administrators see administrators). The filter matches names and usernames,

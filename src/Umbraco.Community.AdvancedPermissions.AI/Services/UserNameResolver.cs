@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Core.Services;
@@ -70,6 +71,21 @@ internal sealed class UserNameResolver(
                 exact);
         }
 
+        // Editors name colleagues by first name ("Rita" for "Rita Jansen"). One user whose name holds the text
+        // as a whole word is that user; "Margarita" does not count as "Rita". Two or more are never guessed.
+        var byWord = found.Where(u => HasWord(u.Name, wanted)).ToList();
+        if (byWord.Count == 1)
+        {
+            return new UserLookup(byWord[0].Key, null, null);
+        }
+
+        if (byWord.Count > 1)
+        {
+            return Choose(
+                $"Several users have '{wanted}' in their name. Ask the editor which person they mean, then call again with their userKey.",
+                byWord);
+        }
+
         if (found.Count > 0)
         {
             return Choose(
@@ -96,6 +112,21 @@ internal sealed class UserNameResolver(
     /// <returns><see langword="true"/> when they match.</returns>
     private static bool Same(string? value, string wanted) =>
         string.Equals(value?.Trim(), wanted, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether a user's name holds the text as whole words, ignoring case: "Rita" is in "Rita Jansen" and in
+    /// "Anna-Rita de Vries", but not in "Margarita Smit".
+    /// </summary>
+    /// <param name="name">The user's name.</param>
+    /// <param name="wanted">The trimmed text the editor used.</param>
+    /// <returns><see langword="true"/> when the name holds the text as whole words.</returns>
+    private static bool HasWord(string? name, string wanted) =>
+        !string.IsNullOrWhiteSpace(name)
+        && Regex.IsMatch(
+            name,
+            $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(wanted)}(?![\p{{L}}\p{{N}}])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+            TimeSpan.FromMilliseconds(100));
 
     /// <summary>Builds the candidates answer, with each user's username and email to tell them apart.</summary>
     /// <param name="message">What happened and what to do next.</param>

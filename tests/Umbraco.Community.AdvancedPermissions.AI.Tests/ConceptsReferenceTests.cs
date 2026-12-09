@@ -217,6 +217,20 @@ public sealed class ConceptsReferenceTests
         Assert.Contains("'Allow editing shared content'", notControlled, StringComparison.Ordinal);
         Assert.Contains("'Languages'", notControlled, StringComparison.Ordinal);
         Assert.Contains("'Allow access to all languages'", notControlled, StringComparison.Ordinal);
-        Assert.Contains("does not describe how those settings work", notControlled, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Live check 2026-12-09: told that "this reference does not describe how those settings work", the
+    /// copilot repeated it to the editor ("I haven't been told how they work beyond their names"). The
+    /// section says where the editor finds out instead, so there is nothing about the reference to relay.
+    /// </summary>
+    [Fact]
+    public void Concepts_NotControlled_PointsAtUmbracosDocumentation()
+    {
+        var notControlled = Concepts.NotControlled;
+
+        Assert.Contains("Umbraco's own documentation", notControlled, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not describe", notControlled, StringComparison.Ordinal);
+        Assert.DoesNotContain("This reference", notControlled, StringComparison.Ordinal);
     }
 }
