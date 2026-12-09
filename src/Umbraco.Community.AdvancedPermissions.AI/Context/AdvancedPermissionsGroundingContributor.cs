@@ -97,8 +97,8 @@ internal sealed class AdvancedPermissionsGroundingContributor : IAIRuntimeContex
         "tree) — each with its own editors, stored and resolved independently, so a permission in one says " +
         "nothing about the other. " +
         "For ANY question about how the permission system works — precedence, inheritance, scopes, Priority " +
-        "Override, unset permissions, Insert Options, start nodes, the top of the tree and the recycle bin, or how to " +
-        "change a permission in the backoffice — read " +
+        "Override, unset permissions, Insert Options, start nodes, the top of the tree and the recycle bin, what the " +
+        "package does not control (Document Blueprints, languages), or how to change a permission in the backoffice — read " +
         "the '" + AdvancedPermissionsKnowledgeSet.ConceptsItemName + "' reference (Advanced Permissions knowledge, " +
         "fetched with get_context_resource) and answer only from it, never from your own knowledge, and do not " +
         "assume you already know. " +

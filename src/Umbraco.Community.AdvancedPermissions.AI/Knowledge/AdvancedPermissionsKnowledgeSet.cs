@@ -55,7 +55,8 @@ public sealed class AdvancedPermissionsKnowledgeSet : AIKnowledgeSetBase
     /// </summary>
     internal const string ConceptsDescription =
         "How this site's permission rules work: Allow and Deny entries, precedence, inheritance and unset " +
-        "permissions, scopes, Priority Override, Insert Options, start nodes, and how to change a permission. " +
+        "permissions, scopes, Priority Override, Insert Options, start nodes, how to change a permission, and " +
+        "what the package does not control (Document Blueprints, languages). " +
         "Read it before answering any question about how permissions work: the rules differ from Umbraco's " +
         "built-in permissions, so an answer from general knowledge sounds right and is wrong.";
 

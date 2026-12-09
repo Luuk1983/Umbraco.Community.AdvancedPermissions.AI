@@ -29,6 +29,12 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 /// "Start nodes" section.
 /// </param>
 /// <param name="HowToChange">The backoffice navigation for changing a permission by hand.</param>
+/// <param name="NotControlled">
+/// The boundary of the package: Umbraco's own user group settings that decide access without any entry
+/// (Document Blueprints, languages, shared content), named with Umbraco's own labels so the copilot sends
+/// people there instead of to the Permissions Editor. Deliberately a boundary only: how those settings behave
+/// is Umbraco's to document, so it is not described here.
+/// </param>
 internal sealed record PermissionConcepts(
     string Model,
     string EntryAnatomy,
@@ -38,4 +44,5 @@ internal sealed record PermissionConcepts(
     string PriorityOverride,
     string InsertOptions,
     string StartNodes,
-    string HowToChange);
+    string HowToChange,
+    string NotControlled);

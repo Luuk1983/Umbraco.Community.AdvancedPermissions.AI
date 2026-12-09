@@ -368,6 +368,20 @@ the same MinVer value, so the two never drift. The committed source keeps a `0.0
   on document conversations, making those a strict superset, contributed as one part. When adding a
   definition, put it in the knowledge — never back into the prompt (a test enforces this). The terminology
   tests cover the knowledge text too (set and item descriptions, and both bodies).
+- **What the package does not control: a boundary, never a description (19.0.0, B7).**
+  `PermissionConcepts.NotControlled` ("What Advanced Permissions does not control") names Umbraco's own user
+  group settings that decide access without any entry: Document Blueprints ("Select document blueprint start
+  node" / "Allow access to all document blueprints"), "Languages" ("Allow access to all languages") and
+  "Allow editing shared content", all under the user group's "Assign access" box. The labels are verbatim from
+  Umbraco's `Umbraco.Web.UI.Client/src/assets/lang/en.ts` (`release-19.0.0-rc3`: `user_*`, `treeHeaders_languages`,
+  `user_assignAccess`, and the help text placing the "Document Blueprints" tree in the Library section); the
+  base help docs say nothing about them. **By the user's decision it states only the boundary** (not entries,
+  so the Permissions Editor cannot fix it; here is the setting) and never how the settings behave: that is
+  Umbraco's knowledge, would contradict Umbraco's docs or a site's own AI context when Umbraco changes, and
+  goes stale. "Transfer to Library" was left out for that reason (its checks are Umbraco's frontend logic).
+  When base #69 (Create Document Blueprint also needs blueprint access) lands in the base docs, mirror only
+  what the base says. The grounding and the concepts item description carry the pointer "what the package
+  does not control (Document Blueprints, languages)" only.
 - **Grounding text mirrors the base package UI**: the grounding in
   `Context/AdvancedPermissionsGroundingContributor.cs` hard-codes base-package UI labels and navigation
   (e.g. "Users section", "Content Permissions", "Permissions Editor") so the copilot can explain *how* to

@@ -54,6 +54,9 @@ Once it is set up, editors can ask the copilot things like:
 - "Why can't Jane delete this page?"
 - "Why is this editor read-only?"
 - "Why can't I create an Article here?"
+- "Why can't Rita update Blog?"
+- "Why can't I create a page at the top of the tree?"
+- "Why can't I empty the recycle bin?"
 
 **Who can do what**
 
@@ -130,7 +133,7 @@ step 5, which is the only step specific to this package.
    connection.
 3. **Set a default chat profile** in the AI settings, choosing one of the profiles you created.
 4. **Set up a default chat agent** for the copilot. Without one there is no chat for these tools to be
-   called from.
+   called from. On the agent's Availability tab, add **Copilot** under Surfaces.
 5. **Allow this package's tools on that agent.** Open the chat agent, go to Governance, and under
    Allowed Tool Scopes tick "Advanced Permissions (read)". All three tools sit under that one scope.
 
@@ -141,6 +144,11 @@ as you install the package, but until the agent is allowed to call them the copi
 permission questions from its own general knowledge. Because it sits under a single scope, that same tick
 is also how you take the tools away again, and Umbraco AI's per-user-group governance applies to it like
 any other scope.
+
+6. **Optional: add the Copilot Workspace for Library and Users questions.** The copilot is only offered
+   in the Content and Media sections. Install `Umbraco.AI.Agent.Copilot.Workspace`, and on the same
+   agent's Availability tab add **Copilot Workspace** under Surfaces as well. Ask Library and Users
+   questions in its Copilot section.
 
 The package's reference text (how the permission rules work, and which screen to use) needs no step at
 all. It ships as an Umbraco AI knowledge set, which Umbraco AI makes available to every agent on its own,
@@ -241,10 +249,11 @@ Library start nodes apply to `aspect=node` too, exactly as content start nodes d
 permission that is "Not applicable" for that kind of node stays not applicable.
 
 Umbraco AI currently offers the copilot in the Content and Media sections but not in the Library, so
-Library questions are asked from another section and the copilot has no Library item in front of it. Name
-the item or folder instead: the tool takes a `nodeName` and looks it up. An exact name (ignoring case)
-is used directly. When several nodes share the name, or only similar names exist, the copilot gets up to
-ten candidates with the folder each sits in, and asks you which one you mean. Someone without access to
+Library questions are asked from another section, or in the Copilot Workspace (setup step 6), and the
+copilot has no Library item in front of it. Name the item or folder instead: the tool takes a
+`nodeName` and looks it up. An exact name (ignoring case) is used directly. When several nodes share
+the name, or only similar names exist, the copilot gets up to ten candidates with the folder each sits
+in, and asks you which one you mean. Someone without access to
 the Users section only finds what their Library start nodes let them see, so a name search never reveals
 an item Umbraco hides from them. A specific user can be named the same way as on the content tool: by
 name, username or email, as `user`, with the same rules.
@@ -297,6 +306,8 @@ it looks them up rather than answering from memory.
 
 The wording comes from the base package's own help documentation, so the copilot explains the model
 exactly as the in-product help does.
+The one exception is the short list of what the package does not control, which names Umbraco's own
+settings with Umbraco's own labels.
 
 ### Permission concepts
 
@@ -304,6 +315,11 @@ How permissions are stored, how competing entries are resolved, what each scope 
 Override actually is, how the create filters differ, how start nodes come before any permission, how to
 change a permission, and that the same machinery governs two separate trees. It exists because the
 copilot answered these questions confidently and wrongly when left to its own knowledge.
+
+It also says what the package does not control: access to Document Blueprints, which languages a user may
+edit, and "Allow editing shared content" are Umbraco's own user group settings, not entries, so the
+copilot names the setting instead of sending anyone to the Permissions Editor. It only names them; how
+they work is left to Umbraco's documentation.
 
 ### Permission editors and viewers
 

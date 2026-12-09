@@ -181,4 +181,42 @@ public sealed class ConceptsReferenceTests
         Assert.Contains("Start nodes are still checked first", markdown, StringComparison.Ordinal);
         Assert.Contains("include the root", markdown, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Umbraco 19 moved Document Blueprints into the Library with their own start node, and Advanced
+    /// Permissions has no entries for them, so the copilot must never send someone to the Permissions Editor
+    /// for a blueprint question. Only the boundary is stated, with Umbraco's own labels (Umbraco 19
+    /// <c>en.ts</c>: <c>user_selectDocumentBlueprintStartNode</c>, <c>user_allowAccessToAllDocumentBlueprints</c>,
+    /// <c>user_assignAccess</c>, and the help text placing the "Document Blueprints" tree in the Library section).
+    /// </summary>
+    [Fact]
+    public void Concepts_SaysBlueprintsAreNotGovernedByEntries()
+    {
+        var markdown = ConceptsReference.ToMarkdown();
+
+        Assert.Contains("## What Advanced Permissions does not control", markdown, StringComparison.Ordinal);
+        Assert.Contains("not Advanced Permissions entries, so the Permissions Editor cannot fix them", Concepts.NotControlled, StringComparison.Ordinal);
+        Assert.Contains("'Document Blueprints' tree in the Library section", Concepts.NotControlled, StringComparison.Ordinal);
+        Assert.Contains("'Select document blueprint start node'", Concepts.NotControlled, StringComparison.Ordinal);
+        Assert.Contains("'Allow access to all document blueprints'", Concepts.NotControlled, StringComparison.Ordinal);
+        Assert.Contains("'Assign access'", Concepts.NotControlled, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Umbraco's language access and its Umbraco 19 user group setting "Allow editing shared content" are
+    /// native reasons an editor cannot edit something that no entry explains. Only the boundary and the
+    /// labels are stated (Umbraco 19 <c>en.ts</c>: <c>user_allowAccessToInvariantForVariant</c>,
+    /// <c>treeHeaders_languages</c>, <c>user_allowAccessToAllLanguages</c>); how the settings behave is
+    /// Umbraco's to document, so the reference must not describe it.
+    /// </summary>
+    [Fact]
+    public void Concepts_MentionsAllowEditingSharedContent()
+    {
+        var notControlled = Concepts.NotControlled;
+
+        Assert.Contains("'Allow editing shared content'", notControlled, StringComparison.Ordinal);
+        Assert.Contains("'Languages'", notControlled, StringComparison.Ordinal);
+        Assert.Contains("'Allow access to all languages'", notControlled, StringComparison.Ordinal);
+        Assert.Contains("does not describe how those settings work", notControlled, StringComparison.Ordinal);
+    }
 }

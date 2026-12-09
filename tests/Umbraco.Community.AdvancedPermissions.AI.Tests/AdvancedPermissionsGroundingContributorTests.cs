@@ -423,6 +423,24 @@ public sealed class AdvancedPermissionsGroundingContributorTests
     }
 
     /// <summary>
+    /// What the package does not control (Document Blueprints, languages) is listed among the topics to
+    /// look up in the concepts knowledge — a pointer only: the Umbraco setting names live in the knowledge
+    /// item, never in the always-on prompt.
+    /// </summary>
+    [Fact]
+    public void Contribute_AnyContext_PointsNotControlledQuestionsAtTheConceptsKnowledge()
+    {
+        var context = NewContext();
+
+        _contributor.Contribute(context);
+
+        var grounding = Assert.Single(context.SystemMessageParts);
+        Assert.Contains("what the package does not control (Document Blueprints, languages)", grounding, StringComparison.Ordinal);
+        Assert.DoesNotContain("Allow editing shared content", grounding, StringComparison.Ordinal);
+        Assert.DoesNotContain("Select document blueprint start node", grounding, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Live-check finding: asked by an editor without the Users section, the copilot sent her to the Library
     /// Access Viewer — a screen she cannot open. Every editor and viewer lives in the Users section, so the
     /// grounding must say who can use them and what to do for everyone else.

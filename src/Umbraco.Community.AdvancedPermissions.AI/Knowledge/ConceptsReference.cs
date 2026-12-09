@@ -22,6 +22,13 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Knowledge;
 /// grounding keeps a pointer at this item, because the model still decides when to fetch it, and the
 /// failure being fixed was the model answering <i>confidently and wrongly</i> from its own assumptions.
 /// </para>
+/// <para>
+/// One section is not from the base package: "What Advanced Permissions does not control" names Umbraco 19's
+/// own user group settings (Document Blueprints, languages, "Allow editing shared content") with the labels
+/// taken verbatim from Umbraco's backoffice localization (<c>Umbraco.Web.UI.Client/src/assets/lang/en.ts</c>,
+/// release-19.0.0-rc3). It states the boundary only and never how those settings behave, which is
+/// Umbraco's to document and would go stale here.
+/// </para>
 /// </remarks>
 internal static class ConceptsReference
 {
@@ -120,7 +127,16 @@ internal static class ConceptsReference
             "Save. To block an action for everyone on a single node, for example protecting the homepage from " +
             "deletion, add one entry: All Users group, Deny, that permission, scope 'This Node Only'. " +
             "For which of the eight screens answers a particular question, and how they differ, read the " +
-            "'Permission editors and viewers' reference.");
+            "'Permission editors and viewers' reference.",
+        NotControlled:
+            "Some reasons a user cannot reach or edit something are not Advanced Permissions entries, so the " +
+            "Permissions Editor cannot fix them: they are Umbraco's own settings on the user group, in the Users " +
+            "section under 'Assign access'. Managing Document Blueprints (the 'Document Blueprints' tree in the " +
+            "Library section) is set with 'Select document blueprint start node' or 'Allow access to all document " +
+            "blueprints'. Which languages a user may edit is set under 'Languages' ('Allow access to all " +
+            "languages'), and editing content shared across languages with 'Allow editing shared content'. This " +
+            "reference does not describe how those settings work: name the setting, and say that an administrator " +
+            "can change it.");
 
     /// <summary>
     /// Renders <see cref="Content"/> as the markdown the model reads: a title, then one heading per
@@ -140,6 +156,7 @@ internal static class ConceptsReference
         AppendSection(sb, "Insert Options", Content.InsertOptions);
         AppendSection(sb, "Start nodes", Content.StartNodes);
         AppendSection(sb, "How to change a permission", Content.HowToChange);
+        AppendSection(sb, "What Advanced Permissions does not control", Content.NotControlled);
         return sb.ToString();
     }
 
