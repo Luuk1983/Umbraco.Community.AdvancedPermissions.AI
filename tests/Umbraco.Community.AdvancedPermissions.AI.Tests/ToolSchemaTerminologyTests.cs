@@ -149,12 +149,7 @@ public sealed class ToolSchemaTerminologyTests
     /// <returns>The schema's property names.</returns>
     private static IReadOnlyList<string> SchemaPropertyNames(Type argsType)
     {
-        var schema = AIJsonUtilities.CreateJsonSchema(
-            argsType,
-            description: null,
-            hasDefaultValue: false,
-            defaultValue: null,
-            serializerOptions: global::Umbraco.AI.Core.Constants.DefaultJsonSerializerOptions);
+        var schema = ToolSchemas.For(argsType);
 
         return schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToList();
     }
