@@ -1184,12 +1184,7 @@ public sealed class ExplainLibraryAccessToolTests
     [Fact]
     public void Schema_UserAndPlaceAreOffered()
     {
-        var schema = Microsoft.Extensions.AI.AIJsonUtilities.CreateJsonSchema(
-            typeof(ExplainLibraryAccessArgs),
-            description: null,
-            hasDefaultValue: false,
-            defaultValue: null,
-            serializerOptions: global::Umbraco.AI.Core.Constants.DefaultJsonSerializerOptions);
+        var schema = ToolSchemas.For(typeof(ExplainLibraryAccessArgs));
 
         var properties = schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToList();
         var required = schema.TryGetProperty("required", out var r)
