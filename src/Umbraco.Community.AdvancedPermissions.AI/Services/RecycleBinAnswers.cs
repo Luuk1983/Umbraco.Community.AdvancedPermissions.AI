@@ -69,7 +69,7 @@ internal static class RecycleBinAnswers
               "actions are checked against the Library's Default permissions row. Emptying the recycle bin or " +
               "deleting from it permanently needs the Delete permission; restoring an item needs the Move " +
               "permission, plus Read to look up where it came from. Start nodes are still checked first: only " +
-              "users whose combined Library start nodes include the root (the whole Library) can reach the Library " +
+              "users whose combined element start nodes include the root (the whole Library) can reach the Library " +
               "recycle bin, and no permission entry can change that."
             : "The recycle bin is not in the content tree, so there is no node to set an entry on: its actions " +
               "are checked against the Default permissions row. Emptying the recycle bin or deleting from it " +

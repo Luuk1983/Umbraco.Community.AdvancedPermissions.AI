@@ -110,7 +110,11 @@ internal static class EditorsReference
                     "the picker lists the start nodes in effect and who set them, and clicking a blocked " +
                     "cell shows what the permissions would be inside a start node. With a user group " +
                     "selected it uses that group's own start node; users combine the start nodes of all " +
-                    "their groups, so pick a user for the real result.",
+                    "their groups, so pick a user for the real result. " +
+                    "Creating a Document Blueprint also needs Document Blueprint access, which Advanced " +
+                    "Permissions does not manage: where Create Document Blueprint is allowed but the subject has " +
+                    "no Document Blueprint access, the cell is shown dimmed — it still shows the allowed " +
+                    "permission, but the action won't appear in the backoffice — and clicking it says why.",
                 Navigation: "Users section → Content Permissions → Access Viewer"),
 
             new EditorSurface(
@@ -163,7 +167,10 @@ internal static class EditorsReference
                     "about the content tree and the Content Permissions Editor says nothing about the " +
                     "Library. It also does not control which element types may be created — that is the " +
                     "Library Element Type Permissions Editor. A hatched N/A cell means the permission does " +
-                    "not apply to that kind of node, not that it is denied.",
+                    "not apply to that kind of node, not that it is denied. Transfer to Library (moving a block " +
+                    "from a document into the Library) needs both Create and Publish on the folder it goes to, " +
+                    "or on the Default permissions row for the Library root; a folder that allows only one of " +
+                    "the two can't be chosen.",
                 Navigation: "Users section → Library Permissions → Permissions Editor"),
 
             new EditorSurface(
@@ -178,7 +185,7 @@ internal static class EditorsReference
                     "hatched N/A cell means the permission has no meaning for that kind of node: Create on " +
                     "a single item (an item cannot contain other items), or the item-only actions " +
                     "(Publish, Unpublish, Duplicate, Rollback) on a folder, which apply to the items " +
-                    "inside it rather than to the folder itself. It also applies the subject's Library " +
+                    "inside it rather than to the folder itself. It also applies the subject's element " +
                     "start nodes: a folder or item outside them shows a blocked cell ('Browse only (start " +
                     "nodes)' or 'Not visible (start nodes)') instead of allow or deny, with a start-node card " +
                     "listing who set them — but permissions that never apply to that kind of node stay N/A " +
@@ -216,8 +223,8 @@ internal static class EditorsReference
                     "only — not about what may be done to existing Library items, which is the Library " +
                     "Access Viewer. Creating is allowed by default, so a type with no entries anywhere " +
                     "shows as allowed — but only for a subject that can reach the Library: one without any " +
-                    "Library start node gets blocked rows (every group but Administrators, right after an " +
-                    "upgrade to Umbraco 18), and one with Library start nodes can only create inside them. " +
+                    "element start node gets blocked rows (every group but Administrators, right after an " +
+                    "upgrade from Umbraco 17 or earlier), and one with element start nodes can only create inside them. " +
                     "Sometimes still called the Library Insert Viewer.",
                 Navigation: "Users section → Library Element Type Permissions → Access Viewer"),
         ],

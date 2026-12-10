@@ -502,10 +502,10 @@ internal sealed class PermissionPresenter(
                     + "whole site, so nobody can create it unless a more specific Allow entry exists further down or "
                     + "a Priority Override Allow entry outranks it.",
         "library-no-start-node" =>
-            $"The {role ?? "relevant"} user group has Library Allow entries but no Library start node, so on its own "
+            $"The {role ?? "relevant"} user group has Library Allow entries but no element start node, so on its own "
                 + "it gives no Library access: its entries only take effect for members who reach the Library through "
-                + "another user group or their own start node. This is the usual state after an upgrade to Umbraco 18; "
-                + "give the group a Library start node in the Users section if its members should reach the Library through it.",
+                + "another user group or their own start node. This is the usual state after an upgrade from Umbraco 17 or earlier; "
+                + "give the group an element start node in the Users section if its members should reach the Library through it.",
         "manage-permissions-descendants" =>
             $"The {role ?? "relevant"} user group can manage permissions on {node ?? "this node"} and all of its descendants.",
         "priority-override" =>

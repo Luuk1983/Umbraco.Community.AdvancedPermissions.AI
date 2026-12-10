@@ -54,11 +54,25 @@ internal interface IStartNodeReachResolver
 
     /// <summary>
     /// Whether a subject can create anything in the Library at all. Library creation is section-wide, so
-    /// the only start-node block is having no Library start node whatsoever — a subject with one can
+    /// the only start-node block is having no element start node whatsoever — a subject with one can
     /// create inside it.
     /// </summary>
     /// <param name="userKey">The user, when the subject is a user.</param>
     /// <param name="userGroupAlias">The user group alias, when the subject is a user group.</param>
     /// <returns>Why the subject is blocked, or <see langword="null"/>.</returns>
     Task<StartNodeReach?> ForLibraryCreateAsync(Guid? userKey, string? userGroupAlias);
+
+    /// <summary>
+    /// Whether a subject has Document Blueprint access, which creating a Document Blueprint from a document
+    /// needs as well as the Create Document Blueprint permission (Umbraco 19, base issue #69). Read exactly
+    /// as the base Access Viewer reads it: the subject's Document Blueprint start-node state.
+    /// </summary>
+    /// <param name="userKey">The user, when the subject is a user (their combined start nodes count).</param>
+    /// <param name="userGroupAlias">The user group alias, when the subject is a user group (its own start node counts).</param>
+    /// <returns>
+    /// <see langword="true"/> with root access or a Document Blueprint start node, <see langword="false"/>
+    /// with none, and <see langword="null"/> when it cannot tell or it does not apply (an unknown subject, or
+    /// the All Users group, which has no start nodes of its own).
+    /// </returns>
+    Task<bool?> HasDocumentBlueprintAccessAsync(Guid? userKey, string? userGroupAlias);
 }

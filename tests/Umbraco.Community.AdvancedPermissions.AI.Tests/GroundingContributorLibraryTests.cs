@@ -211,7 +211,7 @@ public sealed class GroundingContributorLibraryTests
 
     /// <summary>
     /// "Element types are creatable by default" is only true for someone who can reach the Library: after an
-    /// upgrade to Umbraco 18 every group but Administrators has no Library start node. The Library half
+    /// upgrade from Umbraco 17 or earlier every group but Administrators has no element start node. The Library half
     /// must say so, and must name start nodes as a cause.
     /// </summary>
     /// <param name="entityType">A Library entity type.</param>
@@ -221,8 +221,8 @@ public sealed class GroundingContributorLibraryTests
     {
         var grounding = Contribute(entityType);
 
-        Assert.Contains("Library start node", grounding, StringComparison.Ordinal);
-        Assert.Contains("Umbraco 18", grounding, StringComparison.Ordinal);
+        Assert.Contains("element start node", grounding, StringComparison.Ordinal);
+        Assert.Contains("Umbraco 17 or earlier", grounding, StringComparison.Ordinal);
         Assert.DoesNotContain("before concluding the cause is structural", grounding, StringComparison.Ordinal);
     }
 }

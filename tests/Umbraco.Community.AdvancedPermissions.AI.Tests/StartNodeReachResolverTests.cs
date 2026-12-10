@@ -256,54 +256,116 @@ public sealed class StartNodeReachResolverTests
     [Fact]
     public async Task Library_UsesLibraryTreeAndCopy()
     {
-        SetupUser(Scope(StartNodeSubjectState.Restricted, StartNodeTree.Library), StartNodeAccess.NotVisible, StartNodeTree.Library);
+        SetupUser(Scope(StartNodeSubjectState.Restricted, StartNodeTree.Element), StartNodeAccess.NotVisible, StartNodeTree.Element);
 
         var reach = await CreateResolver().ForUserAsync(_user, "-1,4000", PermissionDomain.Library);
 
         Assert.NotNull(reach);
-        Assert.StartsWith("Library start nodes", reach.HowToFix);
+        Assert.StartsWith("Element start nodes", reach.HowToFix);
         _startNodes.Received(1).Classify(Arg.Any<StartNodeScope>(), "-1,4000");
         await _startNodes.DidNotReceive().GetScopeForUserAsync(_user, StartNodeTree.Content);
     }
 
-    /// <summary>Library creation is section-wide: a subject with any Library start node can create inside it.</summary>
+    /// <summary>Library creation is section-wide: a subject with any element start node can create inside it.</summary>
     [Fact]
     public async Task ForLibraryCreate_Restricted_ReturnsNull()
     {
-        _startNodes.GetScopeForUserAsync(_user, StartNodeTree.Library).Returns(Scope(StartNodeSubjectState.Restricted, StartNodeTree.Library));
+        _startNodes.GetScopeForUserAsync(_user, StartNodeTree.Element).Returns(Scope(StartNodeSubjectState.Restricted, StartNodeTree.Element));
 
         Assert.Null(await CreateResolver().ForLibraryCreateAsync(_user, null));
     }
 
-    /// <summary>A subject with no Library start node cannot create anything in the Library.</summary>
+    /// <summary>A subject with no element start node cannot create anything in the Library.</summary>
     [Fact]
     public async Task ForLibraryCreate_NoAccess_ReturnsBlocked()
     {
-        _startNodes.GetScopeForUserAsync(_user, StartNodeTree.Library).Returns(Scope(StartNodeSubjectState.NoAccess, StartNodeTree.Library));
-        _startNodes.GetForUserAsync(_user, StartNodeTree.Library).Returns(
-            new StartNodeSnapshot(StartNodeTree.Library, StartNodeSubjectState.NoAccess, [], new Dictionary<int, StartNodeInfo>(), []));
+        _startNodes.GetScopeForUserAsync(_user, StartNodeTree.Element).Returns(Scope(StartNodeSubjectState.NoAccess, StartNodeTree.Element));
+        _startNodes.GetForUserAsync(_user, StartNodeTree.Element).Returns(
+            new StartNodeSnapshot(StartNodeTree.Element, StartNodeSubjectState.NoAccess, [], new Dictionary<int, StartNodeInfo>(), []));
 
         var reach = await CreateResolver().ForLibraryCreateAsync(_user, null);
 
         Assert.NotNull(reach);
         Assert.Equal(
-            "This user has no Library start nodes, so they can't reach the Library at all. Everything is blocked.",
+            "This user has no element start nodes, so they can't reach the Library at all. Everything is blocked.",
             reach.Explanation);
         Assert.Empty(reach.StartNodes);
     }
 
-    /// <summary>A user group with no Library start node is blocked from Library creation, with the group wording.</summary>
+    /// <summary>A user group with no element start node is blocked from Library creation, with the group wording.</summary>
     [Fact]
     public async Task ForLibraryCreate_GroupNoAccess_ReturnsBlockedWithGroupWording()
     {
-        _startNodes.GetScopeForUserGroupAsync("editors", StartNodeTree.Library).Returns(Scope(StartNodeSubjectState.NoAccess, StartNodeTree.Library));
-        _startNodes.GetForUserGroupAsync("editors", StartNodeTree.Library).Returns(
-            new StartNodeSnapshot(StartNodeTree.Library, StartNodeSubjectState.NoAccess, [], new Dictionary<int, StartNodeInfo>(), []));
+        _startNodes.GetScopeForUserGroupAsync("editors", StartNodeTree.Element).Returns(Scope(StartNodeSubjectState.NoAccess, StartNodeTree.Element));
+        _startNodes.GetForUserGroupAsync("editors", StartNodeTree.Element).Returns(
+            new StartNodeSnapshot(StartNodeTree.Element, StartNodeSubjectState.NoAccess, [], new Dictionary<int, StartNodeInfo>(), []));
 
         var reach = await CreateResolver().ForLibraryCreateAsync(null, "editors");
 
         Assert.Equal(
-            "This user group has no Library start node, so on its own it gives no Library access. Everything is blocked.",
+            "This user group has no element start node, so on its own it gives no Library access. Everything is blocked.",
             reach!.Explanation);
+    }
+
+    /// <summary>
+    /// Document Blueprint access, as the base Access Viewer reads it (base #69): a user whose combined
+    /// Document Blueprint start nodes give root access or a restricted folder has it.
+    /// </summary>
+    /// <param name="state">The user's Document Blueprint start-node state.</param>
+    [Theory]
+    [InlineData(StartNodeSubjectState.RootAccess)]
+    [InlineData(StartNodeSubjectState.Restricted)]
+    public async Task HasDocumentBlueprintAccess_UserWithAccess_ReturnsTrue(StartNodeSubjectState state)
+    {
+        _startNodes.GetScopeForUserAsync(_user, StartNodeTree.DocumentBlueprint).Returns(Scope(state, StartNodeTree.DocumentBlueprint));
+
+        Assert.True(await CreateResolver().HasDocumentBlueprintAccessAsync(_user, null));
+    }
+
+    /// <summary>A user with no Document Blueprint start node at all has no Document Blueprint access.</summary>
+    [Fact]
+    public async Task HasDocumentBlueprintAccess_UserNoAccess_ReturnsFalse()
+    {
+        _startNodes.GetScopeForUserAsync(_user, StartNodeTree.DocumentBlueprint).Returns(Scope(StartNodeSubjectState.NoAccess, StartNodeTree.DocumentBlueprint));
+
+        Assert.False(await CreateResolver().HasDocumentBlueprintAccessAsync(_user, null));
+    }
+
+    /// <summary>An unknown user is "cannot tell", never "no access".</summary>
+    [Fact]
+    public async Task HasDocumentBlueprintAccess_UnknownUser_ReturnsNull()
+    {
+        _startNodes.GetScopeForUserAsync(_user, StartNodeTree.DocumentBlueprint).Returns((StartNodeScope?)null);
+
+        Assert.Null(await CreateResolver().HasDocumentBlueprintAccessAsync(_user, null));
+    }
+
+    /// <summary>A user group is judged on its own Document Blueprint start node, as the viewer does.</summary>
+    [Fact]
+    public async Task HasDocumentBlueprintAccess_GroupNoAccess_ReturnsFalse()
+    {
+        _startNodes.GetScopeForUserGroupAsync("editors", StartNodeTree.DocumentBlueprint).Returns(Scope(StartNodeSubjectState.NoAccess, StartNodeTree.DocumentBlueprint));
+
+        Assert.False(await CreateResolver().HasDocumentBlueprintAccessAsync(null, "editors"));
+    }
+
+    /// <summary>
+    /// The All Users group has no start nodes of its own, so nothing is said about it (the base viewer shows
+    /// no note for it either), and the base service is not even asked.
+    /// </summary>
+    [Fact]
+    public async Task HasDocumentBlueprintAccess_AllUsers_ReturnsNullWithoutAsking()
+    {
+        Assert.Null(await CreateResolver().HasDocumentBlueprintAccessAsync(null, AdvancedPermissionsConstants.EveryoneRoleAlias));
+        await _startNodes.DidNotReceiveWithAnyArgs().GetScopeForUserGroupAsync(default!, default);
+    }
+
+    /// <summary>A state that does not apply (the base's NotApplicable) is "cannot tell" too.</summary>
+    [Fact]
+    public async Task HasDocumentBlueprintAccess_NotApplicable_ReturnsNull()
+    {
+        _startNodes.GetScopeForUserGroupAsync("editors", StartNodeTree.DocumentBlueprint).Returns(Scope(StartNodeSubjectState.NotApplicable, StartNodeTree.DocumentBlueprint));
+
+        Assert.Null(await CreateResolver().HasDocumentBlueprintAccessAsync(null, "editors"));
     }
 }

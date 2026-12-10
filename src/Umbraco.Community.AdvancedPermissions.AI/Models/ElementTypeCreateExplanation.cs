@@ -32,7 +32,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 /// creatable unless denied.
 /// </param>
 /// <param name="IfInsideStartNodes">
-/// Set only when the subject has no Library start node at all (<see cref="Result"/> is "Blocked (start
+/// Set only when the subject has no element start node at all (<see cref="Result"/> is "Blocked (start
 /// nodes)"): what the entries alone would give if the subject could reach the Library.
 /// </param>
 /// <param name="StartNodes">
@@ -57,7 +57,7 @@ public sealed record ElementTypeCreateVerdict(
 /// </remarks>
 /// <param name="ElementTypes">One friendly verdict per evaluated element type.</param>
 /// <param name="StartNodes">
-/// Why the subject cannot create anything in the Library, when it has no Library start node at all —
+/// Why the subject cannot create anything in the Library, when it has no element start node at all —
 /// every type is then "Blocked (start nodes)". <see langword="null"/> otherwise.
 /// </param>
 public sealed record ElementTypeCreateExplanation(
@@ -72,8 +72,8 @@ public sealed record ElementTypeCreateExplanation(
 /// <param name="AllowedUserGroups">The display names of user groups that may create the type in the Library.</param>
 /// <param name="DeniedUserGroups">The display names of user groups that may not.</param>
 /// <param name="BlockedUserGroups">
-/// The display names of user groups with no Library start node of their own, so on its own the group gives
-/// no Library access — the state of every group but Administrators right after an upgrade to Umbraco 18.
+/// The display names of user groups with no element start node of their own, so on its own the group gives
+/// no Library access — the state of every group but Administrators right after an upgrade from Umbraco 17 or earlier.
 /// They still appear in the allowed or denied list, because a member may reach the Library through another
 /// group or their own start node. <see langword="null"/> when no group is flagged.
 /// </param>

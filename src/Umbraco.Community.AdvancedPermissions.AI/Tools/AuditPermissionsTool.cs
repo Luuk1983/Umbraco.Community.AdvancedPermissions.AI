@@ -51,7 +51,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Tools;
 /// </param>
 /// <param name="lookupGuard">Refuses the audit unless the asker has Users-section access, as the base package's audit endpoints do.</param>
 /// <param name="startNodeReach">
-/// Tells whether a user group has any Library start node, for the Library-only check that flags Library
+/// Tells whether a user group has any element start node, for the Library-only check that flags Library
 /// entries a group cannot benefit from.
 /// </param>
 [AITool("uap_audit_permissions", "Audit permissions", ScopeId = "advanced-permissions:read")]
@@ -101,10 +101,10 @@ internal sealed class AuditPermissionsTool(
         "`document-types` and `library-element-types` there is one more: All Users DENIED creating a type " +
         "everywhere (an Allow there grants nothing, since a create filter can only narrow; and create filters " +
         "hold no manage-permissions entries, so that check does not apply). " +
-        "In the `library` domain one more check runs: a user group with Library Allow entries but no Library " +
+        "In the `library` domain one more check runs: a user group with Library Allow entries but no element " +
         "start node, so on its own it gives no Library access and its entries only help members who reach the " +
         "Library through another group — the usual state of every group except Administrators right after an " +
-        "upgrade to Umbraco 18. " +
+        "upgrade from Umbraco 17 or earlier. " +
         "That is the WHOLE rule set — a clean result means these checks found nothing, not that the " +
         "configuration was verified correct, so do not present it as a broader all-clear, and do not claim a " +
         "check that is not in this list. " +
@@ -218,10 +218,10 @@ internal sealed class AuditPermissionsTool(
     }
 
     /// <summary>
-    /// Finds the user groups that hold Library Allow entries but have no Library start node at all. Umbraco
-    /// checks Library start nodes before any Library permission, so those entries grant nothing until the
-    /// group is given a Library start node — the state of every group except Administrators right after an
-    /// upgrade to Umbraco 18. The All Users group has no start nodes of its own and is never checked.
+    /// Finds the user groups that hold Library Allow entries but have no element start node at all. Umbraco
+    /// checks element start nodes before any Library permission, so those entries grant nothing until the
+    /// group is given an element start node — the state of every group except Administrators right after an
+    /// upgrade from Umbraco 17 or earlier. The All Users group has no start nodes of its own and is never checked.
     /// </summary>
     /// <param name="entries">The Library entries being audited.</param>
     /// <returns>One finding per affected user group.</returns>
@@ -241,7 +241,7 @@ internal sealed class AuditPermissionsTool(
                 findings.Add(new AuditFinding(
                     "library-no-start-node",
                     AuditSeverity.Warning,
-                    $"User group '{alias}' has Library Allow entries but no Library start node.",
+                    $"User group '{alias}' has Library Allow entries but no element start node.",
                     RoleAlias: alias));
             }
         }

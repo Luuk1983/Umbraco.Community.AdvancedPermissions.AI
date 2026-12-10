@@ -95,17 +95,13 @@ not decide anything. It picks the right question to ask, then puts the result in
 
 ## Requirements
 
-- Umbraco CMS 19, on .NET 11. This line is a release candidate today and needs Umbraco 19.0.0-rc3 or
-  newer. Umbraco AI caps its Umbraco dependency below 20, so it cannot be installed on Umbraco 20 until
+- Umbraco CMS 19.0.0 or newer, on .NET 11. Umbraco AI caps its Umbraco dependency below 20, so it cannot be installed on Umbraco 20 until
   that cap moves.
-- [Umbraco AI](https://github.com/umbraco/Umbraco.AI) 19.0.0-rc.1 or newer on the 19 line, installed and
+- [Umbraco AI](https://github.com/umbraco/Umbraco.AI) 19.0.0 or newer on the 19 line, installed and
   configured, with a working copilot chat. This package brings the Umbraco AI runtime with it, but not its backoffice
   screens: install the `Umbraco.AI` package for the AI section, and `Umbraco.AI.Agent.Copilot` for the
   chat itself.
-- Advanced Permissions for Umbraco 19.0.0-rc.2 or newer, which arrives automatically as a dependency.
-
-While the 19 line is a release candidate, add `--prerelease` to the install command below, or NuGet
-picks the latest stable version, which is the 18 line.
+- Advanced Permissions for Umbraco 19.0.0 or newer, which arrives automatically as a dependency.
 
 Using Umbraco 18? Install the 18.x line of this package instead — it is maintained on the `v18/main`
 branch. Using Umbraco 17? Install the 17.x line — it is maintained on the `v17/main` branch and covers
@@ -202,6 +198,12 @@ the node through another group. A group with no content start node at all, such 
 data" group, is listed apart with a shorter note, since it only adds rights to members who reach the node
 another way. The All Users group has no start nodes and is never blocked.
 
+Creating a Document Blueprint from a document also needs Document Blueprint access (a Document Blueprint
+start node), which no permission entry controls. Like the base package's Access Viewer, the answer for
+Create Document Blueprint keeps its allowed or denied result and adds a note about that access. When the
+permission is allowed but the access is missing, the note says the action won't appear in the backoffice.
+The all-user-groups roster lists the groups without the access, on the Create Document Blueprint line only.
+
 Two places in the tree have no node to ask about: the top of the content tree and its recycle bin. A
 `place` argument covers them: `root` for "why can't I create at the top of the tree?" (or move, copy,
 publish or sort there; with `type-create`, which document types can be created at the top level), and
@@ -242,10 +244,10 @@ With `aspect=element-type-create` there is no node at all. Umbraco supplies no p
 item in the Library, so that decision is section-wide: pass no `nodeKey`, and optionally an
 `elementTypeKey` to focus one type. Element types are creatable by default, so a type with no entries
 anywhere reads as allowed and a Deny is what hides one. That only holds for someone who can reach the
-Library: a user or user group with no Library start node at all gets "Blocked (start nodes)" for every
-type. Right after an upgrade to Umbraco 18 that is every group except Administrators.
+Library: a user or user group with no element start node at all gets "Blocked (start nodes)" for every
+type. Right after an upgrade from Umbraco 17 or earlier that is every group except Administrators.
 
-Library start nodes apply to `aspect=node` too, exactly as content start nodes do, except that a
+Element start nodes apply to `aspect=node` too, exactly as content start nodes do, except that a
 permission that is "Not applicable" for that kind of node stays not applicable.
 
 Umbraco AI currently offers the copilot in the Content and Media sections but not in the Library, so
@@ -254,12 +256,12 @@ copilot has no Library item in front of it. Name the item or folder instead: the
 `nodeName` and looks it up. An exact name (ignoring case) is used directly. When several nodes share
 the name, or only similar names exist, the copilot gets up to ten candidates with the folder each sits
 in, and asks you which one you mean. Someone without access to
-the Users section only finds what their Library start nodes let them see, so a name search never reveals
+the Users section only finds what their element start nodes let them see, so a name search never reveals
 an item Umbraco hides from them. A specific user can be named the same way as on the content tool: by
 name, username or email, as `user`, with the same rules.
 
 `place` works here too, for `aspect=node`: `root` for the top of the Library and `recycle-bin` for the
-Library recycle bin, both checked against the Library's Default permissions row after the Library start
+Library recycle bin, both checked against the Library's Default permissions row after the element start
 nodes, so only users with access to the whole Library reach them.
 
 ### `uap_audit_permissions`
@@ -281,7 +283,7 @@ an Allow grants nothing (they can only narrow), so the one extra check is the mi
 types only) or a Priority Override Allow entry outranks it. Findings in a create-filter domain name the
 document type or element type they concern.
 
-The Library domain runs one more check: a user group that has Library Allow entries but no Library start
+The Library domain runs one more check: a user group that has Library Allow entries but no element start
 node, so on its own it gives no Library access and its entries only help members who reach the Library
 through another group or their own start node.
 
@@ -318,8 +320,11 @@ copilot answered these questions confidently and wrongly when left to its own kn
 
 It also says what the package does not control: access to Document Blueprints, which languages a user may
 edit, and "Allow editing shared content" are Umbraco's own user group settings, not entries, so the
-copilot names the setting instead of sending anyone to the Permissions Editor. It only names them; how
-they work is left to Umbraco's documentation.
+copilot names the setting instead of sending anyone to the Permissions Editor. Where the base package's
+own help explains how one meets a permission, the copilot can too: creating a Document Blueprint needs
+the Create Document Blueprint permission *and* Document Blueprint access, and shared fields on a
+multilingual document stay read-only without "Allow editing shared content", even where Update is
+allowed. Beyond that, how the settings work is left to Umbraco's documentation.
 
 ### Permission editors and viewers
 

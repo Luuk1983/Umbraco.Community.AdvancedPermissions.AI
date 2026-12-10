@@ -176,9 +176,9 @@ internal sealed class AdvancedPermissionsGroundingContributor : IAIRuntimeContex
         " You are focused on a LIBRARY item or folder, so use uap_explain_library_access (NOT " +
         "uap_explain_access, which covers the content tree only — the two are stored separately, so an " +
         "answer from the wrong one is about the wrong thing). " +
-        "If a user cannot perform an action here, a Deny entry or their Library start nodes are the likely " +
+        "If a user cannot perform an action here, a Deny entry or their element start nodes are the likely " +
         "causes — check with uap_explain_library_access before concluding anything else. A 'Blocked (start " +
-        "nodes)' result is never fixed by a permission entry: relay who set the Library start nodes instead. " +
+        "nodes)' result is never fixed by a permission entry: relay who set the element start nodes instead. " +
         "Some permissions are reported 'Not applicable' rather than allowed or denied, because they have no " +
         "meaning for that kind of node: Create on a single item, and Publish/Unpublish/Duplicate/Rollback on " +
         "a folder (those apply to the items inside it). Relay that as not applicable — never as denied, and " +
@@ -192,8 +192,8 @@ internal sealed class AdvancedPermissionsGroundingContributor : IAIRuntimeContex
         "preferred fix, and a Priority Override is a last resort. " +
         "For which element types may be created in the Library, use aspect=element-type-create and pass NO " +
         "node: that decision is section-wide, and element types are creatable by default — but only for users " +
-        "who can reach the Library: a user group with no Library start node can't create anything there, " +
-        "which is the state of every group except Administrators right after an upgrade to Umbraco 18.";
+        "who can reach the Library: a user group with no element start node can't create anything there, " +
+        "which is the state of every group except Administrators right after an upgrade from Umbraco 17 or earlier.";
 
     /// <inheritdoc />
     public void Contribute(AIRuntimeContext context)

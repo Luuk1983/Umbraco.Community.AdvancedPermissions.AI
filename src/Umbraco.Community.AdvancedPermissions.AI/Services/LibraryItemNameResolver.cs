@@ -19,7 +19,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// <param name="entityService">The entity service, used to name the folders a candidate sits in.</param>
 /// <param name="treeResolver">Tells Library items and folders apart.</param>
 /// <param name="lookupGuard">Whether the asker may see the whole Library (Users-section access).</param>
-/// <param name="startNodeReach">Which nodes the asker's Library start nodes hide.</param>
+/// <param name="startNodeReach">Which nodes the asker's element start nodes hide.</param>
 /// <param name="backOfficeSecurityAccessor">Resolves the asker.</param>
 internal sealed class LibraryItemNameResolver(
     IEntitySearchService search,
@@ -75,11 +75,11 @@ internal sealed class LibraryItemNameResolver(
             null,
             lookupGuard.CanInspectOthers()
                 ? $"There is no Library item or folder called '{wanted}'."
-                : $"There is no Library item or folder called '{wanted}' that you can see. Only what your Library start nodes let you see is searched.");
+                : $"There is no Library item or folder called '{wanted}' that you can see. Only what your element start nodes let you see is searched.");
     }
 
     /// <summary>
-    /// Drops the nodes the asker's Library start nodes hide from them, unless they may see the whole
+    /// Drops the nodes the asker's element start nodes hide from them, unless they may see the whole
     /// Library. Folders above a start node stay: Umbraco shows them for browsing.
     /// </summary>
     /// <param name="found">The search hits.</param>

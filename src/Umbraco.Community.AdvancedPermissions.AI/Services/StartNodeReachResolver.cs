@@ -50,28 +50,28 @@ internal sealed class StartNodeReachResolver(IStartNodeAccessService startNodes,
     /// <summary>A user group without a content start node (<c>startNodes_introNoAccessRole</c>).</summary>
     private const string NoAccessGroup = "This user group has no start node, so on its own it gives no content access. Every node is blocked.";
 
-    /// <summary>A user without any Library start node (<c>startNodes_library_introNoAccessUser</c>).</summary>
+    /// <summary>A user without any element start node (<c>startNodes_library_introNoAccessUser</c>).</summary>
     private const string LibraryNoAccessUser =
-        "This user has no Library start nodes, so they can't reach the Library at all. Everything is blocked.";
+        "This user has no element start nodes, so they can't reach the Library at all. Everything is blocked.";
 
-    /// <summary>A user group without a Library start node (<c>startNodes_library_introNoAccessRole</c>).</summary>
+    /// <summary>A user group without an element start node (<c>startNodes_library_introNoAccessRole</c>).</summary>
     private const string LibraryNoAccessGroup =
-        "This user group has no Library start node, so on its own it gives no Library access. Everything is blocked.";
+        "This user group has no element start node, so on its own it gives no Library access. Everything is blocked.";
 
     /// <summary>
     /// The caveat for a single user group (<c>startNodes_roleModeNote</c>), with the viewer's "Pick a user"
     /// rephrased for a conversation, where there is no picker.
     /// </summary>
-    private const string GroupNote =
+    internal const string GroupNote =
         "Users get the combined start nodes of all their groups, so ask about a specific user to see the real result.";
 
     /// <summary>Where content start nodes are changed, and that a permission entry cannot help.</summary>
     private const string ContentFix =
         "Start nodes are set in the Users section, on the user group or on the user account. No permission entry can change this.";
 
-    /// <summary>Where Library start nodes are changed, and that a permission entry cannot help.</summary>
+    /// <summary>Where element start nodes are changed, and that a permission entry cannot help.</summary>
     private const string LibraryFix =
-        "Library start nodes are set in the Users section, on the user group or on the user account. No permission entry can change this.";
+        "Element start nodes are set in the Users section, on the user group or on the user account. No permission entry can change this.";
 
     /// <summary>A start node set on the user account (<c>startNodes_sourceUser</c>).</summary>
     private const string SetOnUser = "set on the user";
@@ -145,9 +145,9 @@ internal sealed class StartNodeReachResolver(IStartNodeAccessService startNodes,
     {
         if (userKey is { } user)
         {
-            var scope = await startNodes.GetScopeForUserAsync(user, StartNodeTree.Library);
+            var scope = await startNodes.GetScopeForUserAsync(user, StartNodeTree.Element);
             return scope?.State == StartNodeSubjectState.NoAccess
-                ? Build(StartNodeAccess.NotVisible, scope.State, await startNodes.GetForUserAsync(user, StartNodeTree.Library), PermissionDomain.Library, isGroup: false)
+                ? Build(StartNodeAccess.NotVisible, scope.State, await startNodes.GetForUserAsync(user, StartNodeTree.Element), PermissionDomain.Library, isGroup: false)
                 : null;
         }
 
@@ -156,10 +156,37 @@ internal sealed class StartNodeReachResolver(IStartNodeAccessService startNodes,
             return null;
         }
 
-        var groupScope = await startNodes.GetScopeForUserGroupAsync(userGroupAlias, StartNodeTree.Library);
+        var groupScope = await startNodes.GetScopeForUserGroupAsync(userGroupAlias, StartNodeTree.Element);
         return groupScope?.State == StartNodeSubjectState.NoAccess
-            ? Build(StartNodeAccess.NotVisible, groupScope.State, await startNodes.GetForUserGroupAsync(userGroupAlias, StartNodeTree.Library), PermissionDomain.Library, isGroup: true)
+            ? Build(StartNodeAccess.NotVisible, groupScope.State, await startNodes.GetForUserGroupAsync(userGroupAlias, StartNodeTree.Element), PermissionDomain.Library, isGroup: true)
             : null;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool?> HasDocumentBlueprintAccessAsync(Guid? userKey, string? userGroupAlias)
+    {
+        StartNodeScope? scope;
+        if (userKey is { } user)
+        {
+            scope = await startNodes.GetScopeForUserAsync(user, StartNodeTree.DocumentBlueprint);
+        }
+        else if (string.IsNullOrWhiteSpace(userGroupAlias) || IsEveryone(userGroupAlias))
+        {
+            return null;
+        }
+        else
+        {
+            scope = await startNodes.GetScopeForUserGroupAsync(userGroupAlias, StartNodeTree.DocumentBlueprint);
+        }
+
+        // Mirrors the base viewer's blueprint-access.ts: NoAccess is "no access", NotApplicable or an
+        // unknown subject says nothing, and anything else (root access, or a start node) is access.
+        return scope?.State switch
+        {
+            null or StartNodeSubjectState.NotApplicable => null,
+            StartNodeSubjectState.NoAccess => false,
+            _ => true,
+        };
     }
 
     /// <summary>Whether an alias is the All Users group, which start nodes never apply to.</summary>
@@ -172,7 +199,7 @@ internal sealed class StartNodeReachResolver(IStartNodeAccessService startNodes,
     /// <param name="domain">The tree.</param>
     /// <returns>The matching start-node tree.</returns>
     private static StartNodeTree ToTree(PermissionDomain domain) =>
-        domain == PermissionDomain.Library ? StartNodeTree.Library : StartNodeTree.Content;
+        domain == PermissionDomain.Library ? StartNodeTree.Element : StartNodeTree.Content;
 
     /// <summary>
     /// Classifies a node for a scope, returning the blocking access and the subject's state, or

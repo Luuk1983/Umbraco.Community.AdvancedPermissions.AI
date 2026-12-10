@@ -43,10 +43,10 @@ No Core/Data/Client projects: the package has no persistence and no Vite/Lit fro
 
 ## Dependencies
 
-- **`Umbraco.Community.AdvancedPermissions`** (`[19.0.0-rc.2,20.0.0)`) — the base package. The floor is
-  **19.0.0-rc.2**, the first base release built against Umbraco 19 rc3 and the one whose `concepts.md`
-  documents the root and recycle-bin rules (19.0.0-rc.1 targets rc2). Raise it to 19.0.0 once the base
-  ships it. It registers `IStartNodeAccessService` (main package, namespace
+- **`Umbraco.Community.AdvancedPermissions`** (`[19.0.0,20.0.0)`) — the base package. The floor is
+  **19.0.0**, the base's first stable Umbraco 19 release. It renamed the public `StartNodeTree.Library` to
+  `StartNodeTree.Element` (rc.3 already had it; rc.2 did not) and added `StartNodeTree.DocumentBlueprint`,
+  and its `concepts.md` is the one the knowledge mirrors. It registers `IStartNodeAccessService` (main package, namespace
   `Umbraco.Community.AdvancedPermissions.Services.StartNodes`, not Abstractions), which the tools use to
   account for start nodes. A real runtime dependency: the tools resolve its services from DI. It flows
   `Abstractions` transitively, so the package compiles against the contract without a separate
@@ -64,9 +64,9 @@ No Core/Data/Client projects: the package has no persistence and no Vite/Lit fro
   19.0.0 cannot ship until the floors are stable. A side effect worth knowing: an uncommitted tree on a
   stable tag (for example a fresh branch off the `v18.1.0` commit) packs as that stable version and hits
   NU5104; check such a tree with `dotnet pack ... -p:MinVerVersionOverride=19.0.0-rc.1`.
-- **`Umbraco.AI.Startup`** (`[19.0.0-rc.1,20.0.0)`) — the Umbraco AI runtime (its composer registers the
+- **`Umbraco.AI.Startup`** (`[19.0.0,20.0.0)`) — the Umbraco AI runtime (its composer registers the
   services). It flows `Umbraco.AI.Core`, the `[AITool]` and `[AIKnowledgeSet]` authoring contract the
-  code compiles against. The floor is **19.0.0-rc.1**, the first Umbraco AI release for Umbraco 19 (cut
+  code compiles against. The floor is **19.0.0**, the first stable Umbraco AI release for Umbraco 19 (the line was cut
   from 18.7.0, so knowledge sets are in; on v18 they arrived in 18.2.0, on v17 in 17.2.0).
   **Never go back to `Umbraco.AI.Core` alone**: Core ships `AIContextPickerPropertyValueConverter`,
   which Umbraco type-scans and registers, and it needs `IAIContextService` — registered only by Startup.
@@ -75,14 +75,13 @@ No Core/Data/Client projects: the package has no persistence and no Vite/Lit fro
   the converter. `Umbraco.AI.Agent` depends on Startup the same way. **Not the `Umbraco.AI` meta package
   either**: it also pins `Umbraco.AI.Web.StaticAssets`, and with lowest-applicable resolution our
   floor would hold the backoffice UI there while another package lifts the runtime. The UI stays a host
-  concern (the TestSite runs `Umbraco.AI` 19.0.0-rc.1). The build action's dependency check names
+  concern (the TestSite runs `Umbraco.AI` 19.0.0). The build action's dependency check names
   `Umbraco.AI.Startup`, so a regression fails the PR. Umbraco.AI majors track the CMS major.
-- **The effective Umbraco CMS floor is `19.0.0-rc3`**, and it is *computed*, never declared here. Read it off
-  the dependencies' own nuspecs at the version our floor resolves to: `Umbraco.AI.Startup` 19.0.0-rc.1
-  requires `Umbraco.Cms.* [19.0.0-rc1, 19.999.999)` and the base package 19.0.0-rc.2 requires
-  `[19.0.0-rc3, 20.0.0)`, so the base's 19.0.0-rc3 wins. Do not restate this number
+- **The effective Umbraco CMS floor is `19.0.0`**, and it is *computed*, never declared here. Read it off
+  the dependencies' own nuspecs at the version our floor resolves to: `Umbraco.AI.Startup` 19.0.0
+  requires `Umbraco.Cms.* [19.0.0, 19.999.999)` and the base package 19.0.0 requires `[19.0.0, 20.0.0)`. Do not restate this number
   from memory (on the v17 line it was documented as 17.4.2 for a while and that was wrong) — re-derive it
-  from the nuspecs whenever a dependency version moves (certainly at Umbraco 19 GA), and update the
+  from the nuspecs whenever a dependency version moves, and update the
   README's Requirements section to match. Note Umbraco AI's `19.999.999` ceiling: the package physically
   cannot install on Umbraco 20, whatever the base-package bound says.
 - **.NET 11.** `global.json` pins SDK `11.0.100` (`rollForward: latestFeature`, as the base repo), and CI
@@ -206,8 +205,10 @@ the same MinVer value, so the two never drift. The committed source keeps a `0.0
     multi-type `GetAllPaths`; `-1` for the virtual root; `null` = cannot tell), and handed to every
     `ForUserAsync` / `ForUserGroupAsync` as `nodePath`. Rosters used to read it again per user group. A
     caller that already holds a path passes it: `LibraryItemNameResolver` uses each search result's `Path`.
-  - **Library creation is section-wide**: blocked only when the subject has no Library start node at all
-    (`ForLibraryCreateAsync`), which is every group but Administrators right after an upgrade to Umbraco 18.
+  - **Library creation is section-wide**: blocked only when the subject has no element start node at all
+    (`ForLibraryCreateAsync`), which is every group but Administrators right after an upgrade from Umbraco 17
+    or earlier. Base 19.0.0 and Umbraco 19 call the Library's start nodes **element start nodes**; every
+    model-visible text says so (`ModelVisibleText_SaysElementStartNodeAndNoUmbraco18Upgrade`).
   - **A group's own start node is not the whole story.** Users combine the start nodes of all their groups,
     and a permission from one group also applies inside a start node another group provides. So rosters
     keep a flagged group in its allowed/denied list, ALSO list it in `BlockedUserGroups`, and attach
@@ -220,7 +221,7 @@ the same MinVer value, so the two never drift. The committed source keeps a `0.0
     roster was noise. A blocked reach with no start nodes in effect goes to `NoStartNodeUserGroups` with the
     shorter `StartNodeReach.NoStartNodeRosterNote`, which tells the model to mention it only when the
     question is about one of those groups. **Library rosters deliberately keep the full note**: there, no
-    Library start node is every group's state after an upgrade, the key fact rather than noise.
+    element start node is every group's state after an upgrade, the key fact rather than noise.
 - **Lookups of others need the Users section.** The base gates its Access Viewer, by-role and audit
   endpoints behind `SectionAccessUsers` so a user cannot inspect someone else's permissions; the tools call
   the services directly, so `IPermissionLookupGuard` re-applies that gate. `current-user` is always allowed;
@@ -259,7 +260,7 @@ the same MinVer value, so the two never drift. The committed source keeps a `0.0
   the model to put to the editor; nothing → `AccessError`. The search is Umbraco's
   `IEntitySearchService.Search(IEnumerable<UmbracoObjectTypes>, query, …)` — the multi-type overload, safe
   for `ElementContainer`; it includes trashed nodes, so they are filtered out. An asker without the Users
-  section only matches nodes their Library start nodes don't hide (`NotVisible`); browse-only folders above
+  section only matches nodes their element start nodes don't hide (`NotVisible`); browse-only folders above
   a start node stay findable, and an unknown asker finds nothing.
 - **The content tool takes names too (19.0.0, X4): `nodeName` and `user`.** Live test 2026-12-07: "Why can't
   Rita update Blog?" from a dashboard got "send me the GUID keys". `nodeKey` and `userKey` are now optional;
@@ -381,10 +382,28 @@ the same MinVer value, so the two never drift. The committed source keeps a `0.0
   base help docs say nothing about them. **By the user's decision it states only the boundary** (not entries,
   so the Permissions Editor cannot fix it; here is the setting) and never how the settings behave: that is
   Umbraco's knowledge, would contradict Umbraco's docs or a site's own AI context when Umbraco changes, and
-  goes stale. "Transfer to Library" was left out for that reason (its checks are Umbraco's frontend logic).
-  When base #69 (Create Document Blueprint also needs blueprint access) lands in the base docs, mirror only
-  what the base says. The grounding and the concepts item description carry the pointer "what the package
-  does not control (Document Blueprints, languages)" only.
+  goes stale. **Base 19.0.0 then documented three of these itself, so they are now mirrored, and no
+  further than the base goes:** `PermissionConcepts.DocumentBlueprints` ("Creating Document Blueprints", base
+  #69: the permission plus Document Blueprint access), `PermissionConcepts.SharedContent` ("Shared content in
+  multilingual sites"), and Transfer to Library (Create + Publish on the target folder, in the Library
+  Permissions Editor surface), plus the Access Viewer's dimmed Create Document Blueprint cell. The grounding
+  and the concepts item description carry the pointer "what the package does not control (Document
+  Blueprints, languages)" only.
+- **Create Document Blueprint also needs Document Blueprint access, and the content tool says so (19.0.0).**
+  Mirrors the base Access Viewer (base #69, `blueprint-access.ts`): `IStartNodeReachResolver.HasDocumentBlueprintAccessAsync`
+  reads `GetScopeFor…Async(…, StartNodeTree.DocumentBlueprint)` and maps NoAccess → `false`, NotApplicable or
+  an unknown subject → `null` (say nothing), anything else → `true`; All Users is never asked. The Create
+  Document Blueprint verdict keeps its **"Allowed"** result (the viewer shows the allowed permission too)
+  and gets `AccessVerdict.DocumentBlueprintAccess`, the base's own reasoning text from
+  `Services/DocumentBlueprintAnswers.cs`, with the viewer's subject name replaced by "this user" / "this user
+  group" (a group also gets `StartNodeReachResolver.GroupNote`). The warning ("won't appear in the
+  backoffice") is only for allowed + no access. **No note when content start nodes block the node**: the
+  blocked result has its own reason and remedy, and "Allowed here, but…" would contradict it. The access is
+  read only when Create Document Blueprint is in the answer. Rosters keep each group's result and list the
+  groups without the access in `AccessRoster.NoDocumentBlueprintAccessUserGroups` with
+  `DocumentBlueprintAnswers.RosterNote`, on the Create Document Blueprint line only. The description tells
+  the model to relay the note and never say the editor can create a blueprint when it says the action won't
+  appear (`ExplainAccessBlueprintTests`).
 - **Grounding text mirrors the base package UI**: the grounding in
   `Context/AdvancedPermissionsGroundingContributor.cs` hard-codes base-package UI labels and navigation
   (e.g. "Users section", "Content Permissions", "Permissions Editor") so the copilot can explain *how* to

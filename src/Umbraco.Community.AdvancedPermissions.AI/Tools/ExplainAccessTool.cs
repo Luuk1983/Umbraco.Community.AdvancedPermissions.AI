@@ -88,6 +88,10 @@ internal sealed class ExplainAccessTool(
         "suggest a permission entry as the fix. " +
         "Start nodes are always checked: a result with no `startNodes` means they don't block the subject here, " +
         "so the result stands as given — never say start nodes were not taken into account. " +
+        "Creating a Document Blueprint also needs Document Blueprint access, which no permission entry controls: the " +
+        "Create Document Blueprint result then carries `documentBlueprintAccess` (a roster lists the user groups without " +
+        "it in `noDocumentBlueprintAccessUserGroups`). Relay it; when it says the action won't appear, never tell the " +
+        "editor they can create a Document Blueprint, and never suggest a permission entry as the fix. " +
         "Returns each permission's Allowed/Denied result with the reason (which user group and node, and whether the " +
         "entry is set directly on the node or inherited). " +
         "Set suggestFix=true (with a single `permission`, node aspect, and the `current-user`/`user`/`user-group` subject) to also get " +
@@ -390,15 +394,17 @@ internal sealed class ExplainAccessTool(
             }
 
             var roleAliases = await GetUserRoleAliasesAsync(userKey);
-            return await AttachRemediationAsync(verdict, single, args, nodeKey, path, roleAliases, presenter, cancellationToken);
+            var remediated = await AttachRemediationAsync(verdict, single, args, nodeKey, path, roleAliases, presenter, cancellationToken);
+            return await AddBlueprintNoteAsync(remediated, single, userKey, null);
         }
 
         var all = await permissions.ResolveAllAsync(userKey, nodeKey, path, null, cancellationToken);
-        return Block(
+        var explanation = Block(
             Format(
                 await presenter.ToExplanationAsync(all, nodeKey, BuildAncestors(nodeKey, path, presenter), cancellationToken),
                 args.ResponseFormat),
             reach);
+        return reach is null ? await AddBlueprintNoteAsync(explanation, all, presenter, userKey, null) : explanation;
     }
 
     /// <summary>
@@ -442,14 +448,16 @@ internal sealed class ExplainAccessTool(
             // AdvancedPermissionService.ResolveForRoleAsync). The remediation must simulate with the same
             // single-role set or its baseline would not match the verdict being explained.
             IReadOnlyList<string> roleAliases = [args.UserGroup];
-            return await AttachRemediationAsync(verdict, single, args, nodeKey, path, roleAliases, presenter, cancellationToken);
+            var remediated = await AttachRemediationAsync(verdict, single, args, nodeKey, path, roleAliases, presenter, cancellationToken);
+            return await AddBlueprintNoteAsync(remediated, single, null, args.UserGroup);
         }
 
-        return Block(
+        var explanation = Block(
             Format(
                 await presenter.ToExplanationAsync(resolved, nodeKey, BuildAncestors(nodeKey, path, presenter), cancellationToken),
                 args.ResponseFormat),
             reach);
+        return reach is null ? await AddBlueprintNoteAsync(explanation, resolved, presenter, null, args.UserGroup) : explanation;
     }
 
     /// <summary>
@@ -497,6 +505,9 @@ internal sealed class ExplainAccessTool(
         var rosters = new Dictionary<string, (List<string> Allowed, List<string> Denied, List<string> Blocked, List<string> NoStartNode)>(StringComparer.Ordinal);
         var verbOrder = new List<string>();
 
+        // Groups with no Document Blueprint start node of their own, for the Create Document Blueprint line.
+        var noBlueprintAccess = new List<string>();
+
         foreach (var roleAlias in groups.AliasesWithEveryone)
         {
             var resolved = await permissions.ResolveForRoleAsync(roleAlias, nodeKey, path, verbs, cancellationToken);
@@ -511,6 +522,14 @@ internal sealed class ExplainAccessTool(
             // result: users combine the start nodes of all their groups, so the group's permission still
             // applies to members who reach the node another way.
             var flag = ClassifyReach(await startNodeReach.ForUserGroupAsync(roleAlias, nodePath, PermissionDomain.Content));
+            // All Users has no start nodes of its own, so it is never asked about (the viewer says nothing for it).
+            if (resolved.ContainsKey(AdvancedPermissionsConstants.VerbCreateBlueprint)
+                && !string.Equals(roleAlias, AdvancedPermissionsConstants.EveryoneRoleAlias, StringComparison.OrdinalIgnoreCase)
+                && await startNodeReach.HasDocumentBlueprintAccessAsync(null, roleAlias) == false)
+            {
+                noBlueprintAccess.Add(displayName);
+            }
+
             foreach (var permission in resolved.Values)
             {
                 if (!rosters.TryGetValue(permission.Verb, out var bucket))
@@ -541,7 +560,9 @@ internal sealed class ExplainAccessTool(
                 rosters[verb].Blocked.Count > 0 ? rosters[verb].Blocked : null,
                 rosters[verb].Blocked.Count > 0 ? StartNodeReach.RosterNote : null,
                 rosters[verb].NoStartNode.Count > 0 ? rosters[verb].NoStartNode : null,
-                rosters[verb].NoStartNode.Count > 0 ? StartNodeReach.NoStartNodeRosterNote : null))
+                rosters[verb].NoStartNode.Count > 0 ? StartNodeReach.NoStartNodeRosterNote : null,
+                IsBlueprintVerb(verb) && noBlueprintAccess.Count > 0 ? noBlueprintAccess : null,
+                IsBlueprintVerb(verb) && noBlueprintAccess.Count > 0 ? DocumentBlueprintAnswers.RosterNote : null))
             .ToList();
 
         // A focused verb yields exactly one roster — return it directly for a tighter answer.
@@ -553,6 +574,73 @@ internal sealed class ExplainAccessTool(
         }
 
         return new AccessRosterReport(node, actions);
+    }
+
+    /// <summary>Whether a verb is Create Document Blueprint, the one permission that also needs Document Blueprint access.</summary>
+    /// <param name="verb">The verb.</param>
+    /// <returns><see langword="true"/> for Create Document Blueprint.</returns>
+    private static bool IsBlueprintVerb(string verb) =>
+        string.Equals(verb, AdvancedPermissionsConstants.VerbCreateBlueprint, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Adds the Document Blueprint access note to a Create Document Blueprint verdict that start nodes do not
+    /// block, as the base Access Viewer does. Any other verdict is returned unchanged, without asking.
+    /// </summary>
+    /// <param name="verdict">The verdict, after start nodes and remediation.</param>
+    /// <param name="permission">The resolved permission the verdict was built from.</param>
+    /// <param name="userKey">The user, when the subject is a user.</param>
+    /// <param name="userGroupAlias">The user group alias, when the subject is a user group.</param>
+    /// <returns>The verdict, with the note when one applies.</returns>
+    private async Task<AccessVerdict> AddBlueprintNoteAsync(AccessVerdict verdict, EffectivePermission permission, Guid? userKey, string? userGroupAlias)
+    {
+        if (!IsBlueprintVerb(permission.Verb))
+        {
+            return verdict;
+        }
+
+        var hasAccess = await startNodeReach.HasDocumentBlueprintAccessAsync(userKey, userGroupAlias);
+        return verdict with
+        {
+            DocumentBlueprintAccess = DocumentBlueprintAnswers.ForVerdict(hasAccess, permission.IsAllowed, isUserGroup: userKey is null),
+        };
+    }
+
+    /// <summary>
+    /// Adds the Document Blueprint access note to the Create Document Blueprint verdict of an unblocked
+    /// all-permissions answer. The access is read only when that verdict is there.
+    /// </summary>
+    /// <param name="explanation">The unblocked explanation.</param>
+    /// <param name="resolved">The resolved permissions it was built from, by verb.</param>
+    /// <param name="presenter">This call's presenter, which names the verdict.</param>
+    /// <param name="userKey">The user, when the subject is a user.</param>
+    /// <param name="userGroupAlias">The user group alias, when the subject is a user group.</param>
+    /// <returns>The explanation, with the note when one applies.</returns>
+    private async Task<AccessExplanation> AddBlueprintNoteAsync(
+        AccessExplanation explanation,
+        IReadOnlyDictionary<string, EffectivePermission> resolved,
+        IPermissionPresenter presenter,
+        Guid? userKey,
+        string? userGroupAlias)
+    {
+        if (!resolved.TryGetValue(AdvancedPermissionsConstants.VerbCreateBlueprint, out var blueprint))
+        {
+            return explanation;
+        }
+
+        var hasAccess = await startNodeReach.HasDocumentBlueprintAccessAsync(userKey, userGroupAlias);
+        var note = DocumentBlueprintAnswers.ForVerdict(hasAccess, blueprint.IsAllowed, isUserGroup: userKey is null);
+        if (note is null)
+        {
+            return explanation;
+        }
+
+        var name = presenter.GetVerbDisplayName(AdvancedPermissionsConstants.VerbCreateBlueprint);
+        return explanation with
+        {
+            Permissions = explanation.Permissions
+                .Select(v => v.Permission == name ? v with { DocumentBlueprintAccess = note } : v)
+                .ToList(),
+        };
     }
 
     /// <summary>
@@ -1095,7 +1183,7 @@ internal sealed class ExplainAccessTool(
     /// group without a start node; any other blocked group has its start node elsewhere.
     /// </summary>
     /// <remarks>
-    /// Content rosters only. The Library tool keeps the full note for groups without a Library start node,
+    /// Content rosters only. The Library tool keeps the full note for groups without an element start node,
     /// because there that is every group but Administrators after an upgrade — the key fact, not noise.
     /// </remarks>
     /// <param name="reach">The group's reach, or <see langword="null"/> when it is not blocked.</param>

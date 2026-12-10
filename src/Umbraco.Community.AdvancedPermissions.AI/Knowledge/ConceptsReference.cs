@@ -27,7 +27,9 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Knowledge;
 /// own user group settings (Document Blueprints, languages, "Allow editing shared content") with the labels
 /// taken verbatim from Umbraco's backoffice localization (<c>Umbraco.Web.UI.Client/src/assets/lang/en.ts</c>,
 /// release-19.0.0-rc3). It states the boundary only and never how those settings behave, which is
-/// Umbraco's to document and would go stale here.
+/// Umbraco's to document and would go stale here. The two sections before it ("Creating Document
+/// Blueprints", "Shared content in multilingual sites") do say how they interact with permissions, but only
+/// because base 19.0.0's <c>concepts.md</c> says so: they mirror it and go no further.
 /// </para>
 /// </remarks>
 internal static class ConceptsReference
@@ -93,7 +95,7 @@ internal static class ConceptsReference
             "the list by Umbraco's own configuration) or because a Deny entry blocks it. Creating under a node " +
             "also needs access to that node through start nodes: a parent outside the subject's start nodes " +
             "blocks every type, whatever the entries say. In the Library, element types are only creatable for " +
-            "someone with a Library start node.",
+            "someone with an element start node.",
         StartNodes:
             "Start nodes decide which part of the content tree a user can reach at all, and Umbraco checks them " +
             "before any permission — so a node outside them is blocked whatever the entries say. No permission " +
@@ -106,11 +108,14 @@ internal static class ConceptsReference
             "branch, even root access; on a branch that no group start node covers, it adds access. " +
             "Administrators reach everything only because their group has root access — there is no other " +
             "exception. Deleted or trashed start nodes are ignored; if a user's own start node is deleted, they " +
-            "fall back to the group start nodes. The Library has its own start nodes (a Library folder, the whole " +
-            "Library, or none), which combine exactly the same way and are checked before any Library " +
-            "permission. After an upgrade to Umbraco 18, only the Administrators group has access to the whole " +
-            "Library: every other existing user group has no Library start node, so its users can't reach the " +
-            "Library until the group is given one. The Access Viewers show a node outside the start nodes as a " +
+            "fall back to the group start nodes. The Library has its own start nodes, which Umbraco calls element " +
+            "start nodes: a user group has one element start node (a Library folder), access to the whole Library, " +
+            "or none. They combine exactly the same way and are checked before any Library permission. After an " +
+            "upgrade from Umbraco 17 or earlier, only the Administrators group has access to the whole Library: " +
+            "every other existing user group has no element start node, so its users can't reach the Library until " +
+            "the group is given one. Document Blueprints have their own start nodes too: a user group has one " +
+            "Document Blueprint start node (a blueprint folder in the Library), access to all Document Blueprints, " +
+            "or none. The Access Viewers show a node outside the start nodes as a " +
             "blocked cell — 'Browse only (start nodes)' for an ancestor of a start node, which Umbraco shows so " +
             "users can browse down to it, and 'Not visible (start nodes)' for everything else. Some pickers can " +
             "be configured to ignore start nodes, and backoffice search applies them slightly differently; the " +
@@ -128,6 +133,20 @@ internal static class ConceptsReference
             "deletion, add one entry: All Users group, Deny, that permission, scope 'This Node Only'. " +
             "For which of the eight screens answers a particular question, and how they differ, read the " +
             "'Permission editors and viewers' reference.",
+        DocumentBlueprints:
+            "Since Umbraco 19, creating a Document Blueprint from a document needs two things: the Create Document " +
+            "Blueprint permission on the document, which Advanced Permissions manages, and Document Blueprint " +
+            "access — a Document Blueprint start node on one of the user's groups or on the user, or access to all " +
+            "Document Blueprints. Without Document Blueprint access, the action is missing from the backoffice, even " +
+            "where Advanced Permissions allows Create Document Blueprint. The Access Viewer marks those cells and " +
+            "explains it in the reasoning.",
+        SharedContent:
+            "On a document that varies by language, some fields are shared by every language. Since Umbraco 19, " +
+            "editing those shared fields needs the user group setting 'Allow editing shared content'. Without it, " +
+            "the shared fields stay read-only, even where Advanced Permissions allows Update. Upgraded sites get this " +
+            "setting from their old configuration. Advanced Permissions doesn't manage this setting, and the viewers " +
+            "don't show it. If a user can open a document but can't change a field, check this setting and the " +
+            "group's language access.",
         NotControlled:
             "Some reasons a user cannot reach or edit something are not Advanced Permissions entries, so the " +
             "Permissions Editor cannot fix them: they are Umbraco's own settings on the user group, in the Users " +
@@ -156,6 +175,8 @@ internal static class ConceptsReference
         AppendSection(sb, "Insert Options", Content.InsertOptions);
         AppendSection(sb, "Start nodes", Content.StartNodes);
         AppendSection(sb, "How to change a permission", Content.HowToChange);
+        AppendSection(sb, "Creating Document Blueprints", Content.DocumentBlueprints);
+        AppendSection(sb, "Shared content in multilingual sites", Content.SharedContent);
         AppendSection(sb, "What Advanced Permissions does not control", Content.NotControlled);
         return sb.ToString();
     }

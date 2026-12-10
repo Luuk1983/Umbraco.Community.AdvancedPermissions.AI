@@ -28,6 +28,15 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 /// <param name="NoStartNodeNote">
 /// Set whenever <c>NoStartNodeUserGroups</c> is: the shorter caveat for those groups.
 /// </param>
+/// <param name="NoDocumentBlueprintAccessUserGroups">
+/// Create Document Blueprint only: the display names of user groups with no Document Blueprint start node of
+/// their own. They keep their allowed or denied result, because a member may get Document Blueprint access
+/// from another group or their own account. <see langword="null"/> for every other permission, and when
+/// every group has the access.
+/// </param>
+/// <param name="DocumentBlueprintNote">
+/// Set whenever <c>NoDocumentBlueprintAccessUserGroups</c> is: what that means for creating a Document Blueprint.
+/// </param>
 public sealed record AccessRoster(
     string Permission,
     string Node,
@@ -36,7 +45,9 @@ public sealed record AccessRoster(
     IReadOnlyList<string>? BlockedUserGroups = null,
     string? StartNodeNote = null,
     IReadOnlyList<string>? NoStartNodeUserGroups = null,
-    string? NoStartNodeNote = null);
+    string? NoStartNodeNote = null,
+    IReadOnlyList<string>? NoDocumentBlueprintAccessUserGroups = null,
+    string? DocumentBlueprintNote = null);
 
 /// <summary>
 /// A friendly roster report covering several permissions at a content node: one <see cref="AccessRoster"/>
