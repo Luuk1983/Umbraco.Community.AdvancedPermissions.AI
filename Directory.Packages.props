@@ -11,11 +11,12 @@
          v17 and v18); the concrete services, such as Core.Services.PermissionResolver, kept theirs.
          Pinned to the v19 line with a PLAIN stable upper bound: a "-0" bound packs fine but
          nuget.org rejects it at push time (400 BadRequest: invalid Version: '19.0.0-0'), and the
-         published base package's own nuspec uses plain "[19.0.0-rc3, 20.0.0)" bounds — that is the
-         proven form. A prerelease FLOOR is accepted (no stable 19 exists yet); only the upper bound
-         must be plain. The floor is 19.0.0-rc.2, the first base release built against Umbraco 19
-         rc3; raise it to 19.0.0 once the base ships it. -->
-    <PackageVersion Include="Umbraco.Community.AdvancedPermissions" Version="[19.0.0-rc.2,20.0.0)" />
+         published base package's own nuspec uses plain "[19.0.0, 20.0.0)" bounds — that is the
+         proven form. The floor is 19.0.0, the base's first stable Umbraco 19 release: it renamed
+         StartNodeTree.Library to StartNodeTree.Element and added StartNodeTree.DocumentBlueprint, and
+         its concepts.md is the one the knowledge text mirrors (element start nodes, Document
+         Blueprints, shared content). -->
+    <PackageVersion Include="Umbraco.Community.AdvancedPermissions" Version="[19.0.0,20.0.0)" />
     <!-- Umbraco AI — the runtime. The package references Umbraco.AI.Startup, which registers Umbraco
          AI's services and flows Umbraco.AI.Core (the [AITool]/[AIToolScope] attributes,
          IRuntimeContextContributor, the AIRuntimeContextContributors() builder extension, the
@@ -27,31 +28,31 @@
          Not the Umbraco.AI meta package: that also pins Umbraco.AI.Web.StaticAssets, and with NuGet's
          lowest-applicable resolution our floor would hold the backoffice UI at the floor while another
          package lifts the runtime — a UI/API mismatch. The UI stays a HOST concern (README).
-         The floor is 19.0.0-rc.1, the first Umbraco AI release for Umbraco 19. Umbraco.AI majors track
-         the CMS major, so 19.x targets Umbraco.Cms 19.x (Startup 19.0.0-rc.1 requires Umbraco.Cms.*
-         [19.0.0-rc1, 19.999.999)). Capped below 20 like the base-package pin.
+         The floor is 19.0.0, the first stable Umbraco AI release for Umbraco 19. Umbraco.AI majors
+         track the CMS major, so 19.x targets Umbraco.Cms 19.x (Startup 19.0.0 requires Umbraco.Cms.*
+         [19.0.0, 19.999.999)). Capped below 20 like the base-package pin.
          Umbraco.AI (meta)/Agent/providers/Copilot are TestSite-only (manual verification). -->
-    <PackageVersion Include="Umbraco.AI.Startup" Version="[19.0.0-rc.1,20.0.0)" />
-    <PackageVersion Include="Umbraco.AI" Version="19.0.0-rc.1" />
-    <PackageVersion Include="Umbraco.AI.Agent" Version="19.0.0-rc.1" />
-    <PackageVersion Include="Umbraco.AI.Agent.Copilot" Version="19.0.0-rc.1" />
-    <PackageVersion Include="Umbraco.AI.Anthropic" Version="19.0.0-rc.1" />
-    <PackageVersion Include="Umbraco.AI.OpenAI" Version="19.0.0-rc.1" />
+    <PackageVersion Include="Umbraco.AI.Startup" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.AI" Version="19.0.0" />
+    <PackageVersion Include="Umbraco.AI.Agent" Version="19.0.0" />
+    <PackageVersion Include="Umbraco.AI.Agent.Copilot" Version="19.0.0" />
+    <PackageVersion Include="Umbraco.AI.Anthropic" Version="19.0.0" />
+    <PackageVersion Include="Umbraco.AI.OpenAI" Version="19.0.0" />
     <!-- Umbraco CMS meta — TestSite only (CPM requires a version for the direct reference). The
          package project declares NO direct Umbraco.Cms.* references — they flow transitively, and the
-         real floor is computed from the dependencies' nuspecs: Umbraco.AI.Startup 19.0.0-rc.1 (the
-         version our floor resolves to) requires [19.0.0-rc1, 19.999.999) and the base package
-         19.0.0-rc.2 requires [19.0.0-rc3, 20.0.0), so 19.0.0-rc3 wins. This pin only has to sit at
+         real floor is computed from the dependencies' nuspecs: Umbraco.AI.Startup 19.0.0 (the
+         version our floor resolves to) requires [19.0.0, 19.999.999) and the base package 19.0.0
+         requires [19.0.0, 20.0.0), so the floor is 19.0.0. This pin only has to sit at
          or above that floor.
          Note Umbraco.AI's 19.999.999 ceiling: this package physically cannot install on
          Umbraco 20, whatever the base-package bound says. -->
-    <PackageVersion Include="Umbraco.Cms" Version="19.0.0-rc3" />
-    <!-- TestSite infra. EF Core is pinned to exactly the version Umbraco.Cms 19.0.0-rc3 references
-         (11.0.0). It must track the host: a lower patch fails restore under
+    <PackageVersion Include="Umbraco.Cms" Version="19.0.0" />
+    <!-- TestSite infra. EF Core is pinned to exactly the version Umbraco.Cms 19.0.0 references
+         (11.0.1, as the base repo pins it). It must track the host: a lower patch fails restore under
          TreatWarningsAsErrors (NU1605 package downgrade), and a higher one triggers an MSB3277
          assembly-version conflict against Umbraco's own EF Core reference. Bump this in step
          with the Umbraco.Cms pin above. -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
     <!-- Build / versioning — tooling tracks the v19 base repo. -->
     <PackageVersion Include="MinVer" Version="7.0.0" />
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.300" />
@@ -59,8 +60,7 @@
     <PackageVersion Include="coverlet.collector" Version="10.0.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.6.0" />
     <PackageVersion Include="NSubstitute" Version="5.3.0" />
-    <!-- Only 19.0.0-rc1 of the starter kit exists; it works on Umbraco 19 rc3. -->
-    <PackageVersion Include="Umbraco.TheStarterKit" Version="19.0.0-rc1" />
+    <PackageVersion Include="Umbraco.TheStarterKit" Version="19.0.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>

@@ -280,4 +280,42 @@ public sealed class EditorsReferenceTests
     {
         Assert.Contains("Permission concepts", EditorsReference.ToMarkdown(), StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Base 19.0.0 <c>access-viewer.md</c> "Create Document Blueprint": an allowed cell is shown dimmed when the
+    /// subject has no Document Blueprint access, because the action won't appear in the backoffice.
+    /// </summary>
+    [Fact]
+    public void ContentAccessViewer_ExplainsDimmedCreateDocumentBlueprintCell()
+    {
+        var surface = Assert.Single(Guide.Surfaces, s => s.Name == "Content Access Viewer");
+
+        Assert.Contains("Create Document Blueprint", surface.NotThis, StringComparison.Ordinal);
+        Assert.Contains("dimmed", surface.NotThis, StringComparison.Ordinal);
+        Assert.Contains("Document Blueprint access", surface.NotThis, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Base 19.0.0 <c>library-permissions.md</c>: Transfer to Library needs both Create and Publish on the
+    /// folder it goes to, or on the Library's Default permissions row for the Library root.
+    /// </summary>
+    [Fact]
+    public void LibraryPermissionsEditor_ExplainsTransferToLibrary()
+    {
+        var surface = Assert.Single(Guide.Surfaces, s => s.Name == "Library Permissions Editor");
+
+        Assert.Contains("Transfer to Library", surface.NotThis, StringComparison.Ordinal);
+        Assert.Contains("both Create and Publish on the folder it goes to", surface.NotThis, StringComparison.Ordinal);
+    }
+
+    /// <summary>The Library's start nodes are called element start nodes, as Umbraco 19 and base 19.0.0 call them.</summary>
+    [Fact]
+    public void Content_SaysElementStartNodesNotLibraryStartNodes()
+    {
+        var markdown = EditorsReference.ToMarkdown();
+
+        Assert.Contains("element start node", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("Library start node", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("upgrade to Umbraco 18", markdown, StringComparison.Ordinal);
+    }
 }

@@ -209,7 +209,7 @@ public sealed class LibraryItemNameResolverTests
     }
 
     /// <summary>
-    /// Someone without Users-section access only finds what their Library start nodes let them see, so a
+    /// Someone without Users-section access only finds what their element start nodes let them see, so a
     /// name search never reveals a node Umbraco hides from them; the error says why it may be missing.
     /// </summary>
     [Fact]
@@ -226,7 +226,7 @@ public sealed class LibraryItemNameResolverTests
         Assert.Null(lookup.NodeKey);
         Assert.Null(lookup.Candidates);
         Assert.Equal(
-            "There is no Library item or folder called 'Secret banner' that you can see. Only what your Library start nodes let you see is searched.",
+            "There is no Library item or folder called 'Secret banner' that you can see. Only what your element start nodes let you see is searched.",
             lookup.Error);
     }
 
@@ -277,8 +277,8 @@ public sealed class LibraryItemNameResolverTests
         SearchFinds(first, second, third);
 
         var startNodes = Substitute.For<IStartNodeAccessService>();
-        var scope = new StartNodeScope(StartNodeTree.Library, StartNodeSubjectState.Restricted, [10], ["-1,10"]);
-        startNodes.GetScopeForUserAsync(_asker, StartNodeTree.Library).Returns(scope);
+        var scope = new StartNodeScope(StartNodeTree.Element, StartNodeSubjectState.Restricted, [10], ["-1,10"]);
+        startNodes.GetScopeForUserAsync(_asker, StartNodeTree.Element).Returns(scope);
         startNodes.Classify(scope, Arg.Any<string>()).Returns(StartNodeAccess.Accessible);
 
         var resolver = new LibraryItemNameResolver(

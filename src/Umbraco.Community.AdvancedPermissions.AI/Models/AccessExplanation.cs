@@ -54,6 +54,13 @@ public sealed record AccessReason(
 /// <see langword="null"/> otherwise (including when nested inside an <see cref="AccessExplanation"/>, which
 /// carries it once for the whole answer).
 /// </param>
+/// <param name="DocumentBlueprintAccess">
+/// Set only on the Create Document Blueprint verdict, and only when the subject's Document Blueprint access is
+/// known and start nodes do not block the node: the base Access Viewer's note on it. Since Umbraco 19,
+/// creating a Document Blueprint also needs Document Blueprint access, which no entry controls, so an
+/// "Allowed" result with a note saying the action won't appear means the editor cannot use it.
+/// <see langword="null"/> for every other permission, and when nothing can be said.
+/// </param>
 public sealed record AccessVerdict(
     string Permission,
     string Result,
@@ -61,7 +68,8 @@ public sealed record AccessVerdict(
     IReadOnlyList<AccessRemediation>? Remediations = null,
     IReadOnlyList<NodeRef>? Ancestors = null,
     string? IfInsideStartNodes = null,
-    StartNodeReach? StartNodes = null);
+    StartNodeReach? StartNodes = null,
+    string? DocumentBlueprintAccess = null);
 
 /// <summary>
 /// A reference to a content node: its editor-facing name, plus the key needed to ask about it again.

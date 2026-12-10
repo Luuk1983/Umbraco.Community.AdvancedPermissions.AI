@@ -266,15 +266,15 @@ public sealed class AuditPermissionsDomainTests
             state,
             PermissionScope.ThisNodeAndDescendants);
 
-    /// <summary>A reach as the resolver returns it for a group with no Library start node.</summary>
+    /// <summary>A reach as the resolver returns it for a group with no element start node.</summary>
     private static readonly StartNodeReach NoLibraryAccess = new(
         "Not visible (start nodes)",
-        "This user group has no Library start node, so on its own it gives no Library access. Everything is blocked.",
+        "This user group has no element start node, so on its own it gives no Library access. Everything is blocked.",
         [],
-        "Library start nodes are set in the Users section, on the user group or on the user account. No permission entry can change this.");
+        "Element start nodes are set in the Users section, on the user group or on the user account. No permission entry can change this.");
 
     /// <summary>
-    /// The Umbraco 18 upgrade trap: a group with Library Allow entries but no Library start node gets
+    /// The upgrade trap: a group with Library Allow entries but no element start node gets
     /// nothing from them, because its users cannot reach the Library at all.
     /// </summary>
     [Fact]
@@ -288,8 +288,8 @@ public sealed class AuditPermissionsDomainTests
 
         var finding = Assert.Single(report.Findings, f => f.RuleId == "library-no-start-node");
         Assert.Equal("Editors", finding.UserGroup);
-        Assert.Contains("Library start node", finding.Message, StringComparison.Ordinal);
-        Assert.Contains("Umbraco 18", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("element start node", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("Umbraco 17 or earlier", finding.Message, StringComparison.Ordinal);
 
         // A group's own start node is not the whole story: members combine the start nodes of all their
         // groups, so the entries still apply to anyone who reaches the Library another way. The message
@@ -298,7 +298,7 @@ public sealed class AuditPermissionsDomainTests
         Assert.DoesNotContain("have no effect", finding.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>A group that has a Library start node is not flagged.</summary>
+    /// <summary>A group that has an element start node is not flagged.</summary>
     [Fact]
     public async Task Library_GroupWithStartNode_NotFlagged()
     {

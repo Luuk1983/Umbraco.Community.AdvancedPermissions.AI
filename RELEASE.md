@@ -29,10 +29,10 @@ owns the phase-by-phase workflow; this file records what only this package knows
 
 Central versions live in `Directory.Packages.props`:
 
-- `Umbraco.Community.AdvancedPermissions` is pinned `[19.0.0-rc.2,20.0.0)`. Keep the upper bound a
+- `Umbraco.Community.AdvancedPermissions` is pinned `[19.0.0,20.0.0)`. Keep the upper bound a
   **plain stable version, never `20.0.0-0`**: a `-0` bound packs fine locally but **nuget.org rejects it
   at push time** (`400 BadRequest: invalid Version: '19.0.0-0'`), which used to fail the release tag
-  rather than any test. The published base package's own nuspec uses plain `[19.0.0-rc3, 20.0.0)`
+  rather than any test. The published base package's own nuspec uses plain `[19.0.0, 20.0.0)`
   bounds — that form is proven.
 - **The floor may be a prerelease; the upper bound may not.** Until Umbraco 19 is released there is no
   stable base or Umbraco AI to depend on, so a release candidate must require, for example,
@@ -45,13 +45,15 @@ Central versions live in `Directory.Packages.props`:
   `v19.0.0`, raise both floors to the stable 19.0.0 releases and re-derive the CMS floor below. The same
   error shows up locally when an uncommitted tree sits on a stable tag (MinVer then reports that tag's
   version); check such a tree with `dotnet pack ... -p:MinVerVersionOverride=19.0.0-rc.1`.
-- The **19.0.0-rc.2** base floor is the first base release built against Umbraco 19 rc3, and the one whose
-  `concepts.md` documents the root and recycle-bin rules. It carries everything the v18 floor (18.3.1)
+- The **19.0.0** base floor is the base's first stable Umbraco 19 release. It renamed
+  `StartNodeTree.Library` to `StartNodeTree.Element` (so the code no longer compiles against an rc.2 floor),
+  added `StartNodeTree.DocumentBlueprint`, and its `concepts.md` is the one the knowledge text mirrors
+  (element start nodes, Creating Document Blueprints, shared content). It carries everything the v18 floor (18.3.1)
   was chosen for: the Library permission APIs, `IStartNodeAccessService`, and the root and recycle-bin
   security fix. On v19 the base's contract types live in `Umbraco.Community.AdvancedPermissions.Abstractions.*`
   (they were `...Core.*` on v17 and v18); `Core.Services` kept its name.
-- `Umbraco.AI.Startup` (the package's only other dependency) is pinned `[19.0.0-rc.1,20.0.0)` — same plain
-  upper bound; Umbraco.AI majors track the CMS major. The **19.0.0-rc.1** floor is the first Umbraco AI
+- `Umbraco.AI.Startup` (the package's only other dependency) is pinned `[19.0.0,20.0.0)` — same plain
+  upper bound; Umbraco.AI majors track the CMS major. The **19.0.0** floor is the first stable Umbraco AI
   release for Umbraco 19; it has the knowledge sets the package's reference text ships as. It must be
   **Startup, not `Umbraco.AI.Core`**:
   Core alone packs fine, but it ships a property value converter that Umbraco type-scans and that
@@ -65,9 +67,8 @@ Central versions live in `Directory.Packages.props`:
   `Umbraco.Cms` references. A lower patch fails restore under `TreatWarningsAsErrors` (NU1605 package
   downgrade); a higher one triggers an MSB3277 assembly-version conflict. Bump the two together.
 - The package declares **no** direct `Umbraco.Cms.*` — its floor is implicit and **computed** from the
-  dependencies' nuspecs. Today that is **19.0.0-rc3**: `Umbraco.AI.Startup` 19.0.0-rc.1 (what our floor
-  resolves to) requires `Umbraco.Cms.* [19.0.0-rc1, 19.999.999)` and the base package 19.0.0-rc.2
-  requires `[19.0.0-rc3, 20.0.0)`, so the base's rc3 wins.
+  dependencies' nuspecs. Today that is **19.0.0**: `Umbraco.AI.Startup` 19.0.0 (what our floor resolves to)
+  requires `Umbraco.Cms.* [19.0.0, 19.999.999)` and the base package 19.0.0 requires `[19.0.0, 20.0.0)`.
   Re-derive it each release rather than repeating it (on the v17 line it was documented as 17.4.2 for a
   while, which was wrong), and keep the README's Requirements section in step. The only explicit
   `Umbraco.Cms` pin (TestSite) must stay at or above that floor.
@@ -102,8 +103,8 @@ since the last real release rather than since the last rc. No `CHANGELOG.md`, no
 - `README.md` — the copilot tools and example prompts; keep in step with the actual `[AITool]`s
   (currently **three**: `uap_explain_access`, `uap_explain_library_access`, `uap_audit_permissions`),
   with the knowledge set's two items ("Permission concepts", "Permission editors and viewers"), and with
-  the audit's four `domain` values. Prerequisites must state the correct Umbraco floor (**19.0.0-rc3+**
-  today, re-derived at GA), `Umbraco.AI` version (**19.0.0-rc.1+**) and .NET 11. The
+  the audit's four `domain` values. Prerequisites must state the correct Umbraco floor (**19.0.0+**
+  today), `Umbraco.AI` version (**19.0.0+**) and .NET 11. The
   **Setting up Umbraco AI** section is the most load-bearing part of the README — the tools are
   auto-discovered but do nothing until the chat agent's Governance allows the
   `advanced-permissions:read` scope. Re-check that flow against the AI section's UI each release.

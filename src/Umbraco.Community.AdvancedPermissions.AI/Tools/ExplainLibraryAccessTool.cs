@@ -43,7 +43,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Tools;
 /// <param name="remediation">The remediation service used to compute confirmed denial-to-allow changes when <see cref="ExplainLibraryAccessArgs.SuggestFix"/> is set.</param>
 /// <param name="userService">The Umbraco user service used to resolve a user's group memberships.</param>
 /// <param name="lookupGuard">Refuses lookups of anyone other than the asker unless the asker has Users-section access.</param>
-/// <param name="startNodeReach">Works out whether the subject's Library start nodes block it, which Umbraco checks before any Library permission.</param>
+/// <param name="startNodeReach">Works out whether the subject's element start nodes block it, which Umbraco checks before any Library permission.</param>
 /// <param name="itemNames">Finds a Library item or folder by name, for when the copilot has no key.</param>
 /// <param name="userNames">Finds a user by name, username or email, so the model never has to ask an editor for a user key.</param>
 [AITool("uap_explain_library_access", "Explain Library access", ScopeId = "advanced-permissions:read")]
@@ -104,12 +104,12 @@ internal sealed class ExplainLibraryAccessTool(
         "add element type X in the Library?'. That decision is SECTION-WIDE: pass NO nodeKey, because Umbraco " +
         "gives no parent when you create in the Library. Element types are creatable by DEFAULT, so a type with " +
         "no entries anywhere shows as allowed, and a Deny is what hides one — but only for someone who can reach " +
-        "the Library at all: a user or user group with no Library start node is `Blocked (start nodes)`, which " +
-        "is the state of every group except Administrators right after an upgrade to Umbraco 18. " +
-        "Umbraco checks Library start nodes before any Library permission, so a `Blocked (start nodes)` result " +
+        "the Library at all: a user or user group with no element start node is `Blocked (start nodes)`, which " +
+        "is the state of every group except Administrators right after an upgrade from Umbraco 17 or earlier. " +
+        "Umbraco checks element start nodes before any Library permission, so a `Blocked (start nodes)` result " +
         "(`ifInsideStartNodes` is what the permissions alone would give) is never fixed by a permission entry — " +
         "relay its `startNodes` instead. A permission that is 'Not applicable' stays not applicable even then. " +
-        "Library start nodes are always checked: a result with no `startNodes` means they don't block the subject " +
+        "Element start nodes are always checked: a result with no `startNodes` means they don't block the subject " +
         "here, so the result stands as given — never say start nodes were not taken into account. " +
         "Set suggestFix=true (with a single permission, aspect=node, and the `current-user`/`user`/`user-group` " +
         "subject) to also get the concrete, confirmed changes that would grant a denied permission — computed by " +
@@ -120,7 +120,7 @@ internal sealed class ExplainLibraryAccessTool(
         "Set `place` (aspect=node only) for the two places that have no node, and pass no node with them: `root` for " +
         "the top of the Library ('can't create a folder or item at the top of the Library') and `recycle-bin` for the " +
         "Library recycle bin ('can't empty the recycle bin', can't delete it permanently, 'can't restore'). Both are " +
-        "checked against the Library's Default permissions row, after the Library start nodes: only users whose Library " +
+        "checked against the Library's Default permissions row, after the element start nodes: only users whose element " +
         "start nodes include the root (the whole Library) reach them, so a `Blocked (start nodes)` result there is " +
         "never fixed by a permission entry. `recycle-bin` returns each action with the permissions it needs (Delete; " +
         "Move plus Read to restore) and carries no fix: for a confirmed fix, ask again with place=root, that permission " +
@@ -283,7 +283,7 @@ internal sealed class ExplainLibraryAccessTool(
     /// <summary>
     /// Explains the Library recycle bin. It is not in the tree, so, as in the base package's own check, its
     /// actions are resolved on the Library's Default permissions row — only the permissions they need
-    /// (Delete, Move, Read) — and the Library start nodes are checked against the bin's own path, which only
+    /// (Delete, Move, Read) — and the element start nodes are checked against the bin's own path, which only
     /// access to the whole Library reaches. The focused permission and
     /// <see cref="ExplainLibraryAccessArgs.SuggestFix"/> do not apply: the answer covers every bin action, and
     /// a fix for the same row is computed with <see cref="ExplainPlace.Root"/>.
@@ -557,7 +557,7 @@ internal sealed class ExplainLibraryAccessTool(
 
             var displayName = await presenter.GetRoleDisplayNameAsync(roleAlias, cancellationToken);
 
-            // A group whose own Library start node does not reach the node is flagged, but keeps its
+            // A group whose own element start node does not reach the node is flagged, but keeps its
             // permission result: users combine the start nodes of all their groups.
             var blocked = await startNodeReach.ForUserGroupAsync(roleAlias, nodePath, PermissionDomain.Library) is not null;
             foreach (var permission in resolved.Values)
@@ -612,7 +612,7 @@ internal sealed class ExplainLibraryAccessTool(
     /// <param name="nodeKey">The Library item or folder.</param>
     /// <param name="path">The resolved root-to-node key path.</param>
     /// <param name="kind">Whether the node is an item or a folder.</param>
-    /// <param name="reach">Why Library start nodes block the subject, or null when they do not; applicable verdicts are then blocked.</param>
+    /// <param name="reach">Why element start nodes block the subject, or null when they do not; applicable verdicts are then blocked.</param>
     /// <param name="presenter">This call's presenter, bound to the Library.</param>
     /// <param name="cancellationToken">Token to support cancellation.</param>
     /// <returns>The friendly explanation.</returns>
@@ -644,7 +644,7 @@ internal sealed class ExplainLibraryAccessTool(
     }
 
     /// <summary>
-    /// Marks a verdict as blocked by Library start nodes: the result becomes "Blocked (start nodes)", the
+    /// Marks a verdict as blocked by element start nodes: the result becomes "Blocked (start nodes)", the
     /// permission-only result moves to <see cref="AccessVerdict.IfInsideStartNodes"/>, and any fix is
     /// dropped — no permission entry can change a start-node block.
     /// </summary>
@@ -754,7 +754,7 @@ internal sealed class ExplainLibraryAccessTool(
     }
 
     /// <summary>
-    /// Marks an element-type verdict as blocked because the subject has no Library start node at all, so
+    /// Marks an element-type verdict as blocked because the subject has no element start node at all, so
     /// it cannot create anything in the Library whatever the create filter says.
     /// </summary>
     /// <param name="verdict">The filter-only verdict.</param>
@@ -819,7 +819,7 @@ internal sealed class ExplainLibraryAccessTool(
         {
             displayNames[alias] = await presenter.GetRoleDisplayNameAsync(alias, cancellationToken);
 
-            // A group with no Library start node gives no Library access on its own; it is flagged, and
+            // A group with no element start node gives no Library access on its own; it is flagged, and
             // still resolved, because members may reach the Library through another group.
             if (await startNodeReach.ForLibraryCreateAsync(null, alias) is not null)
             {

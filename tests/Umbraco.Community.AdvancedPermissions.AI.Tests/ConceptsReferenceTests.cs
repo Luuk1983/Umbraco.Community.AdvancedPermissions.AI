@@ -112,7 +112,7 @@ public sealed class ConceptsReferenceTests
     /// <summary>
     /// Start nodes are a concept of their own (base <c>concepts.md</c> "Start nodes"): checked before any
     /// permission, per group or none, combining across groups, replaced by a user-account start node, no
-    /// Administrator exception, a separate set for the Library, and the Umbraco 18 upgrade state.
+    /// Administrator exception, a separate set for the Library, and the upgrade state.
     /// </summary>
     [Fact]
     public void StartNodes_CoversTheBaseBullets()
@@ -125,7 +125,7 @@ public sealed class ConceptsReferenceTests
         Assert.Contains("user account", concepts.StartNodes, StringComparison.Ordinal);
         Assert.Contains("Administrators", concepts.StartNodes, StringComparison.Ordinal);
         Assert.Contains("Library", concepts.StartNodes, StringComparison.Ordinal);
-        Assert.Contains("Umbraco 18", concepts.StartNodes, StringComparison.Ordinal);
+        Assert.Contains("Umbraco 17 or earlier", concepts.StartNodes, StringComparison.Ordinal);
         Assert.Contains("No permission entry", concepts.StartNodes, StringComparison.Ordinal);
     }
 
@@ -232,5 +232,54 @@ public sealed class ConceptsReferenceTests
         Assert.Contains("Umbraco's own documentation", notControlled, StringComparison.Ordinal);
         Assert.DoesNotContain("does not describe", notControlled, StringComparison.Ordinal);
         Assert.DoesNotContain("This reference", notControlled, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Base 19.0.0 (<c>concepts.md</c> "Creating Document Blueprints", base issue #69): creating a blueprint
+    /// needs the Create Document Blueprint permission AND Document Blueprint access, and without the second
+    /// the action is missing even where the permission is allowed. Without this, the copilot would answer
+    /// "Create Document Blueprint is allowed" to someone who cannot see the action.
+    /// </summary>
+    [Fact]
+    public void Concepts_CreatingDocumentBlueprints_NeedsPermissionAndBlueprintAccess()
+    {
+        var markdown = ConceptsReference.ToMarkdown();
+
+        Assert.Contains("## Creating Document Blueprints", markdown, StringComparison.Ordinal);
+        Assert.Contains("the Create Document Blueprint permission on the document, which Advanced Permissions manages", Concepts.DocumentBlueprints, StringComparison.Ordinal);
+        Assert.Contains("Document Blueprint access", Concepts.DocumentBlueprints, StringComparison.Ordinal);
+        Assert.Contains("the action is missing from the backoffice, even where Advanced Permissions allows Create Document Blueprint", Concepts.DocumentBlueprints, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Base 19.0.0 (<c>concepts.md</c> "Shared content in multilingual sites"): shared fields stay read-only
+    /// without "Allow editing shared content", even where Update is allowed, and the viewers don't show it.
+    /// </summary>
+    [Fact]
+    public void Concepts_SharedContent_StaysReadOnlyWithoutTheSetting()
+    {
+        var markdown = ConceptsReference.ToMarkdown();
+
+        Assert.Contains("## Shared content in multilingual sites", markdown, StringComparison.Ordinal);
+        Assert.Contains("Allow editing shared content", Concepts.SharedContent, StringComparison.Ordinal);
+        Assert.Contains("the shared fields stay read-only, even where Advanced Permissions allows Update", Concepts.SharedContent, StringComparison.Ordinal);
+        Assert.Contains("the viewers don't show it", Concepts.SharedContent, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Base 19.0.0 follows Umbraco 19's own label ("Select element start node"): the Library's start nodes are
+    /// <i>element start nodes</i>, and the upgrade note covers any upgrade from Umbraco 17 or earlier. The copilot
+    /// must use the name the editor sees in the user group, or they look for a setting that does not exist.
+    /// </summary>
+    [Fact]
+    public void Concepts_StartNodes_UseElementStartNodesAndBlueprintStartNodes()
+    {
+        var startNodes = Concepts.StartNodes;
+
+        Assert.Contains("which Umbraco calls element start nodes", startNodes, StringComparison.Ordinal);
+        Assert.Contains("After an upgrade from Umbraco 17 or earlier", startNodes, StringComparison.Ordinal);
+        Assert.Contains("Document Blueprints have their own start nodes too", startNodes, StringComparison.Ordinal);
+        Assert.DoesNotContain("Library start node", ConceptsReference.ToMarkdown(), StringComparison.Ordinal);
+        Assert.DoesNotContain("upgrade to Umbraco 18", ConceptsReference.ToMarkdown(), StringComparison.Ordinal);
     }
 }

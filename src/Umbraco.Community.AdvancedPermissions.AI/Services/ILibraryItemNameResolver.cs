@@ -15,7 +15,7 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Services;
 /// </para>
 /// <para>
 /// Someone without access to the Users section may only ask about their own access, and only finds the
-/// nodes their Library start nodes let them see (including the folders above a start node, which Umbraco
+/// nodes their element start nodes let them see (including the folders above a start node, which Umbraco
 /// shows for browsing). A name search must not reveal the Library items Umbraco hides from them.
 /// </para>
 /// </remarks>

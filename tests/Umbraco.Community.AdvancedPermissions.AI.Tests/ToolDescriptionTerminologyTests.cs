@@ -256,6 +256,39 @@ public sealed class ToolDescriptionTerminologyTests
             + string.Join(Environment.NewLine, violations));
     }
 
+    /// <summary>
+    /// Base 19.0.0 follows Umbraco 19's label ("Select element start node" on the user group): the Library's
+    /// start nodes are <i>element start nodes</i>, and the no-start-node state follows any upgrade from
+    /// Umbraco 17 or earlier, not only to 18. Every model-visible text uses those names, so the copilot never
+    /// sends an editor looking for a "Library start node" setting that the backoffice does not show.
+    /// </summary>
+    [Fact]
+    public void ModelVisibleText_SaysElementStartNodeAndNoUmbraco18Upgrade()
+    {
+        var argumentDescriptions = new[] { typeof(Models.ExplainAccessArgs), typeof(Models.ExplainLibraryAccessArgs), typeof(Models.AuditPermissionsArgs) }
+            .SelectMany(t => t.GetProperties())
+            .Select(p => p.GetCustomAttribute<DescriptionAttribute>()?.Description)
+            .OfType<string>();
+
+        var texts = AllDescriptions().Select(row => (string)row[1])
+            .Concat(AllKnowledgeText().Select(row => (string)row[1]))
+            .Concat(AllGroundingVariants())
+            .Concat(argumentDescriptions)
+            .Concat(StringLiteralsIn(typeof(ExplainAccessTool).Assembly));
+
+        var violations = texts
+            .Where(t => t.Contains("Library start node", StringComparison.OrdinalIgnoreCase)
+                || t.Contains("upgrade to Umbraco 18", StringComparison.OrdinalIgnoreCase))
+            .Select(t => t.Length > 120 ? t[..120] + "…" : t)
+            .Distinct()
+            .ToList();
+
+        Assert.True(
+            violations.Count == 0,
+            "Model-visible text still says 'Library start node' or 'upgrade to Umbraco 18':" + Environment.NewLine
+            + string.Join(Environment.NewLine, violations));
+    }
+
     /// <summary>Every IL opcode, by its value, for walking method bodies.</summary>
     private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -368,6 +401,22 @@ public sealed class ToolDescriptionTerminologyTests
 
         Assert.Contains("ancestors", description, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("once per node", description, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Base 19.0.0 (#69): an allowed Create Document Blueprint is unusable without Document Blueprint access.
+    /// The tool keeps "Allowed" (as the base viewer does) and adds <c>documentBlueprintAccess</c>, so the
+    /// description must tell the model to relay that note and not to say the editor can create a blueprint
+    /// when it says the action won't appear — or the "Allowed" alone would be relayed as a yes.
+    /// </summary>
+    [Fact]
+    public void ExplainDescription_SaysToRelayDocumentBlueprintAccess()
+    {
+        var description = NewExplainAccess().Description;
+
+        Assert.Contains("`documentBlueprintAccess`", description, StringComparison.Ordinal);
+        Assert.Contains("won't appear", description, StringComparison.Ordinal);
+        Assert.Contains("`noDocumentBlueprintAccessUserGroups`", description, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -29,6 +29,16 @@ namespace Umbraco.Community.AdvancedPermissions.AI.Models;
 /// "Start nodes" section.
 /// </param>
 /// <param name="HowToChange">The backoffice navigation for changing a permission by hand.</param>
+/// <param name="DocumentBlueprints">
+/// What creating a Document Blueprint needs since Umbraco 19: the Create Document Blueprint permission and
+/// Document Blueprint access, without which the action is missing even where the permission is allowed.
+/// Mirrors the base package's <c>concepts.md</c> "Creating Document Blueprints" section (base 19.0.0).
+/// </param>
+/// <param name="SharedContent">
+/// Why shared fields on a multilingual document can stay read-only where Update is allowed: Umbraco 19's
+/// "Allow editing shared content" user group setting. Mirrors the base package's <c>concepts.md</c> "Shared
+/// content in multilingual sites" section (base 19.0.0).
+/// </param>
 /// <param name="NotControlled">
 /// The boundary of the package: Umbraco's own user group settings that decide access without any entry
 /// (Document Blueprints, languages, shared content), named with Umbraco's own labels so the copilot sends
@@ -45,4 +55,6 @@ internal sealed record PermissionConcepts(
     string InsertOptions,
     string StartNodes,
     string HowToChange,
+    string DocumentBlueprints,
+    string SharedContent,
     string NotControlled);

@@ -586,14 +586,14 @@ public sealed class ExplainLibraryAccessToolTests
         Assert.IsType<AccessVerdict>(result);
     }
 
-    /// <summary>A blocking Library reach, as the resolver would return outside the Library start nodes.</summary>
+    /// <summary>A blocking Library reach, as the resolver would return outside the element start nodes.</summary>
     private static readonly StartNodeReach LibraryBlocked = new(
         "Not visible (start nodes)",
         "Outside every start node, so Umbraco hides it from the tree.",
         [new StartNodeRef("Campaign assets", "from Editors")],
-        "Library start nodes are set in the Users section, on the user group or on the user account. No permission entry can change this.");
+        "Element start nodes are set in the Users section, on the user group or on the user account. No permission entry can change this.");
 
-    /// <summary>A Library item outside the user's Library start nodes is blocked, never allowed.</summary>
+    /// <summary>A Library item outside the user's element start nodes is blocked, never allowed.</summary>
     [Fact]
     public async Task Item_OutsideLibraryStartNodes_Blocked()
     {
@@ -659,7 +659,7 @@ public sealed class ExplainLibraryAccessToolTests
         Assert.DoesNotContain(explanation.Permissions, v => v.Result == "Allowed");
     }
 
-    /// <summary>A group whose own Library start node misses the item is listed as blocked in the roster.</summary>
+    /// <summary>A group whose own element start node misses the item is listed as blocked in the roster.</summary>
     [Fact]
     public async Task AllUserGroups_BlockedGroupsListedSeparately()
     {
@@ -683,7 +683,7 @@ public sealed class ExplainLibraryAccessToolTests
     }
 
     /// <summary>
-    /// The Umbraco 18 upgrade trap: a user with no Library start node cannot create any element type,
+    /// The upgrade trap: a user with no element start node cannot create any element type,
     /// whatever the create filter says, and the answer explains why.
     /// </summary>
     [Fact]
@@ -702,7 +702,7 @@ public sealed class ExplainLibraryAccessToolTests
             .Returns(allowed);
         var noAccess = LibraryBlocked with
         {
-            Explanation = "This user has no Library start nodes, so they can't reach the Library at all. Everything is blocked.",
+            Explanation = "This user has no element start nodes, so they can't reach the Library at all. Everything is blocked.",
             StartNodes = [],
         };
         _reach.ForLibraryCreateAsync(userKey, null).Returns(noAccess);
@@ -716,7 +716,7 @@ public sealed class ExplainLibraryAccessToolTests
         Assert.Equal("Allowed", verdict.IfInsideStartNodes);
     }
 
-    /// <summary>A user with a Library start node can create inside it, so creation is not blocked.</summary>
+    /// <summary>A user with an element start node can create inside it, so creation is not blocked.</summary>
     [Fact]
     public async Task ElementTypeCreate_RestrictedButHasStartNode_NotBlocked()
     {
@@ -739,7 +739,7 @@ public sealed class ExplainLibraryAccessToolTests
         await _reach.Received(1).ForLibraryCreateAsync(userKey, null);
     }
 
-    /// <summary>"Who can create Promo Banner?": groups with no Library start node are listed as blocked.</summary>
+    /// <summary>"Who can create Promo Banner?": groups with no element start node are listed as blocked.</summary>
     [Fact]
     public async Task ElementTypeCreate_Roster_GroupsWithoutLibraryStartNodeBlocked()
     {
@@ -970,7 +970,7 @@ public sealed class ExplainLibraryAccessToolTests
     }
 
     /// <summary>
-    /// A user whose Library start nodes do not include the whole Library is blocked at the top of the
+    /// A user whose element start nodes do not include the whole Library is blocked at the top of the
     /// Library whatever its Default permissions row says, and no fix is offered.
     /// </summary>
     [Fact]
@@ -1022,7 +1022,7 @@ public sealed class ExplainLibraryAccessToolTests
     }
 
     /// <summary>
-    /// Review focus 4, Library: a user whose Library start nodes do not include the whole Library is kept
+    /// Review focus 4, Library: a user whose element start nodes do not include the whole Library is kept
     /// out of the Library recycle bin, and no permission entry is offered as the fix.
     /// </summary>
     [Fact]
