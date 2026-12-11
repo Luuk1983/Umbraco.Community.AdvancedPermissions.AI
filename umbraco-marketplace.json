@@ -14,6 +14,13 @@
   },
   "DocumentationUrl": "https://github.com/Luuk1983/Umbraco.Community.AdvancedPermissions.AI",
   "IssueTrackerUrl": "https://github.com/Luuk1983/Umbraco.Community.AdvancedPermissions.AI/issues",
+  "RelatedPackages": [
+    {
+      "PackageId": "Umbraco.Community.AdvancedPermissions",
+      "GroupTitle": "Requires",
+      "Description": "Advanced Permissions for Umbraco itself: explicit Allow/Deny entries per user group, tree inheritance and full reasoning for every effective permission. This package is an add-on to it and installs it as a dependency; Advanced Permissions works on its own without the AI tools."
+    }
+  ],
   "Tags": [
     "permissions",
     "security",
