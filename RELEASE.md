@@ -60,6 +60,34 @@ Central versions live in `Directory.Packages.props`:
   means this package cannot install on Umbraco 19 no matter what the base-package bound allows. The
   README says so explicitly; keep that statement accurate when Umbraco.AI moves.
 
+## Security settings
+
+What the repository has switched on, so it is not switched off by accident. All of it is in the
+repository settings and none of it is in a file:
+
+- **Private vulnerability reporting**, which [`SECURITY.md`](SECURITY.md) tells reporters to use.
+- **Dependabot alerts and security updates.** GitHub raises both on the default branch only, so a
+  fix for 17 or 18 is a backport by hand, like any other security fix.
+- **Secret scanning and push protection.**
+- **CodeQL**, default setup: C#, JavaScript and TypeScript, and the workflows.
+- **The `production` environment** needs the owner's approval, and deploys `v*` tags only. So a
+  tag waits in the Actions tab until it is approved there, and only then publishes to NuGet.
+  Removing the reviewer undoes the gate alone.
+
+**Handling an alert.** If refreshing a lock or restore within the existing ranges gives a patched
+version, do that, without moving the base package or Umbraco AI off the floor. If a parent pins the
+vulnerable version exactly, dismiss the alert as **tolerable risk** and name the parent. A CodeQL
+"missing CSRF token" warning on a Management API controller is core's model (the backoffice token is
+a `__Host-umbAccessToken` cookie with `SameSite=Strict`); dismiss it as won't fix.
+
+Every action in `.github` is pinned to a commit SHA with its version in a comment, so a moved tag
+cannot change what a release runs. `.github/dependabot.yml` updates them monthly, on each release
+line; it says why NuGet gets no version updates. `.github/actions/build-package` writes a CycloneDX
+SBOM on every build, with the tool pinned there and updated by hand. `publish.yml` keeps it on the run
+and attaches it to the GitHub release when one exists for the tag, so make the release before or
+when pushing the tag if it should carry the SBOM. The reasoning is in the base package's repository,
+`docs/superpowers/specs/2026-12-21-security-hardening-design.md`.
+
 ## Release notes
 
 `publish.yml` publishes to NuGet only and **does not create a GitHub release**. Releases are created
