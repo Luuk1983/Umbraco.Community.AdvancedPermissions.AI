@@ -8,7 +8,7 @@ on:
 # versions worth listing: a release per tag would fill the list with every beta and rc.
 permissions:
   id-token: write # Required for NuGet trusted publishing
-  contents: read # Checkout only; this workflow creates no GitHub release
+  contents: read # Required to check out the repository. Only attach-sbom writes, and asks for it itself
 
 jobs:
   publish:
@@ -16,9 +16,10 @@ jobs:
     environment: production
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # Full history needed for MinVer
+          persist-credentials: false # Nothing here pushes, so no install script finds a token in git's config
 
       # The same composite action the pull request check runs, so what gets pushed is what was
       # verified. It restores, builds, tests and packs the package project alone — deliberately not
@@ -28,11 +29,51 @@ jobs:
       # still recoverable, because a published version cannot be replaced, only unlisted.
       - uses: ./.github/actions/build-package
 
+      # The SBOM the build wrote, kept with the run whatever kind of release this is. The job below
+      # also puts it on the GitHub release when there is one.
+      - name: Upload the SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: ./artifacts/sbom/*.cdx.json
+          if-no-files-found: error
+
       - name: Login to NuGet (trusted publishing)
         id: nuget-login
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ secrets.NUGET_USER }}
 
       - name: Push to NuGet
         run: dotnet nuget push ./artifacts/*.nupkg --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
+
+  # Puts the SBOM on the GitHub release, when the owner made one for this tag. A separate job because
+  # it is the only thing that writes to the repository: the publish job above restores and builds
+  # every dependency, and none of that gets a token that can write. Nothing is checked out or run
+  # here. A tag pushed without a release (a beta or rc) skips the upload and keeps the SBOM on the
+  # run only. Only after a successful publish, so a release never lists the SBOM of a package that
+  # did not ship.
+  attach-sbom:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the SBOM
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sbom
+          path: sbom
+
+      - name: Attach it to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" sbom/*.cdx.json --clobber
+          else
+            echo "::notice::No GitHub release for $TAG, so the SBOM stays on this run only."
+          fi

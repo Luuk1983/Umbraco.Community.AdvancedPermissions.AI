@@ -71,6 +71,9 @@ become the auto-generated release notes, so write them as a reader-facing summar
 
 ## Reporting bugs
 
+A security vulnerability is the exception: report it privately, as [`SECURITY.md`](SECURITY.md)
+describes, and not as an issue.
+
 Please include your Umbraco version, the versions of `Umbraco.AI` and
 `Umbraco.Community.AdvancedPermissions`, which LLM provider and model you are using, and, if the copilot
 answered wrongly, the prompt you typed and the answer you got. The tool output matters more than the
