@@ -12,6 +12,13 @@ on:
       - main
       - '*/main'
 
+# Read-only for every job. Nothing here writes to the repository, and a token that cannot write is one
+# less thing a compromised dependency's install script could use. Every action is pinned to a commit
+# SHA with its version in a comment, so a moved tag cannot change what runs; .github/dependabot.yml
+# keeps them current.
+permissions:
+  contents: read
+
 jobs:
   # What ships. Kept identical to the release by sharing one composite action, because the way this
   # goes wrong is a pull request check that quietly stops matching what publishing does.
@@ -20,17 +27,19 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # Full history needed for MinVer
 
       - uses: ./.github/actions/build-package
 
       - name: Upload package artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: nuget-package
-          path: ./artifacts/*.nupkg
+          path: |
+            ./artifacts/*.nupkg
+            ./artifacts/sbom/*.cdx.json
           retention-days: 7
 
   # Everything else: the TestSite, which boots a real Umbraco instance with the Umbraco.AI runtime
@@ -43,12 +52,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '10.0.x'
 
